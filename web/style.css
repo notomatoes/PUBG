@@ -295,7 +295,7 @@ footer,
 }
 #modes button {
   font-weight: 600;
-  padding: 8px 23px;
+  padding: 8px 16px;
   color: #c6c8cd;
   border-radius: 2px;
 }
@@ -797,13 +797,17 @@ footer.wrap {
     width: 100%;
   }
   #modes button {
-    flex: 1;
-    padding: 8px 0;
+    flex: 1 0 auto;
+    padding: 8px 4px;
     font-size: 13px;
     white-space: nowrap;
   }
-  #modes button:first-child {
-    flex: 1.4;
+  #modes {
+    overflow-x: auto;
+  }
+  #modes:has([data-type='']) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
   }
   select {
     flex: 1;

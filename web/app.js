@@ -1,4 +1,4 @@
-import { types, maps, modeName, stats, localDate, filterMatches } from './stats.js'
+import { types, maps, modeName, stats, playerRows, localDate, filterMatches } from './stats.js'
 
 const $ = (id) => document.getElementById(id)
 const paths = {
@@ -39,7 +39,14 @@ let member = 0,
   limit = 10,
   filter = ''
 let tab = 'home'
-const modes = { '': '全部对局', official: '标准', custom: '自定义', competitive: '排位', arcade: '街机' }
+const modes = {
+  battle: '匹配＋排位',
+  official: '标准匹配',
+  competitive: '排位',
+  custom: '自定义',
+  arcade: '街机',
+}
+const historyModes = { ...modes, '': '全部对局' }
 const columns = { count: '场次', wins: '胜场', win: '胜率', kd: 'K/D', avg: '场均击杀', damage: '场均伤害' }
 const metrics = (rows) => rows.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('')
 const empty = '<p class="empty">这个条件下暂无对局，试试其他日期或模式。</p>'
@@ -68,7 +75,7 @@ function restoreFilters() {
   member = Math.max(0, data.members.indexOf(params.get('player')))
   opponent = data.members.indexOf(params.get('vs'))
   if (opponent < 0) opponent = member === 0 ? 1 : 0
-  filter = Object.hasOwn(modes, params.get('mode')) ? params.get('mode') : ''
+  filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
   for (const id of ['period', 'map', 'start', 'end']) {
     const field = $(id)
     const initial = field.value
@@ -109,6 +116,11 @@ function load(next) {
   $('season').textContent = data.season ? 'SEASON ' + data.season.split('-').pop() : 'PUBG'
   $('updated').textContent = data.updated ? '更新于 ' + timestamp(data.updated) + ' · 北京时间' : ''
   $('status').textContent = data.pending ? '还有 ' + data.pending + ' 场待同步，请稍后再次同步。' : ''
+  if (data.readOnly) {
+    $('manage').hidden = true
+    $('sync').hidden = true
+    $('status').textContent = '预览环境 · 只读战绩'
+  }
   if (data.pendingLogs) $('status').textContent += '有 ' + data.pendingLogs + ' 场团队淘汰赛待补齐死亡记录。'
   render()
 }
@@ -371,25 +383,34 @@ function render() {
   tab = ['history', 'compare'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home'
   updateLink()
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
-  $('modes').innerHTML = Object.entries(modes)
-    .map(([k, v]) => '<button aria-pressed="' + (filter === k) + '" data-type="' + k + '">' + v + '</button>')
+  const isHistory = tab === 'history'
+  const scope = filter || (isHistory ? '' : 'battle')
+  $('modes').innerHTML = Object.entries(isHistory ? historyModes : modes)
+    .map(([k, v]) => '<button aria-pressed="' + (scope === k) + '" data-type="' + k + '">' + v + '</button>')
     .join('')
   $('dates').hidden = $('period').value !== 'custom'
   const matches = filterMatches(data.matches, {
-    type: filter,
+    type: scope,
     map: $('map').value,
     period: $('period').value,
     start: $('start').value,
     end: $('end').value,
   })
-  board = data.members.map((_, i) => stats(matches, i))
-  selected = board[member]
   $('name').textContent = data.members[member] || '添加好友'
   $('face').className = 'avatar a' + (member % 4) + ' tone' + member
-  if (!selected) {
+  if (!data.members.length) {
     $('content').innerHTML = '<button id="first">添加第一位玩家</button>'
     return
   }
+  $('scope').textContent = historyModes[scope]
+  if (!scope) {
+    const rows = playerRows(matches, member)
+    $('metrics').innerHTML = metrics([['对局数', rows.length]])
+    $('content').innerHTML = history(rows)
+    return
+  }
+  board = data.members.map((_, i) => stats(matches, i))
+  selected = board[member]
   $('metrics').innerHTML = metrics([
     ['对局数', selected.count],
     ['胜场', selected.wins],
@@ -469,7 +490,8 @@ async function change(action, name) {
 }
 
 async function detail(id) {
-  const { match: m, player: p } = selected.rows.find((row) => row.match.id === id)
+  const m = data.matches.find((match) => match.id === id)
+  const p = m.players.find((player) => player.member === member)
   const rows = [...m.players].sort((a, b) => a.rank - b.rank || b.kills - a.kills)
   const tdm = m.mode === 'tdm'
   const columns = ['排名', '玩家', '击杀', tdm ? '死亡' : '击倒', '伤害', '助攻', '爆头', '最远击杀']
@@ -577,7 +599,7 @@ document.addEventListener('click', (e) => {
   if (item.id === 'help')
     return modal(
       '指标说明',
-      '<p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
+      '<p>默认合计标准匹配和排位。自定义房间、街机各自统计。场均伤害为所选范围的总伤害除以对局数。</p><p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
     )
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
   if (d.match) return detail(d.match)
