@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { combatStats, dateRange, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
 import { parseMatch } from '../lib/pubg.js'
 import { summarize, countDeaths } from '../lib/replay.js'
+import { matchRoster, memberEvents } from '../lib/members.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -15,6 +16,41 @@ const match = {
     { member: 1, kills: 25, rank: 1, deaths: 19, damage: 3600 },
   ],
 }
+
+test('a borrowed account counts only for linked matches and both sides of their events', () => {
+  const friend = { id: 'main', name: 'Friend', matchAccounts: { session: 'guest' } }
+  const borrowed = { id: 'guest', name: 'Guest', kills: 3, damage: 220 }
+  const session = { ...match, id: 'session', players: [borrowed] }
+  const other = { ...session, id: 'another' }
+  const rows = [session, other].map((m) => ({ ...m, players: matchRoster(m, [friend]) }))
+  assert.equal(stats(rows, 0).count, 1)
+  assert.equal(stats(rows, 0).kills, 3)
+  assert.equal(rows[0].players[0].playedAs, 'Guest')
+  assert.equal(rows[0].players[0].id, undefined)
+  assert.equal(rows[1].players[0].member, undefined)
+  const log = [
+    { kind: 'knock', from: 'Guest', to: 'Opponent' },
+    { kind: 'revive', from: 'Ally', to: 'Guest' },
+  ]
+  const linked = memberEvents(log, rows[0].players)
+  assert.equal(combatStats(linked, 'Friend').knocks, 1)
+  assert.equal(combatStats(linked, 'Friend').rescued, 1)
+  assert.equal(filterEvents(linked, new Set(['Friend'])).length, 2)
+  assert.deepEqual(memberEvents(log, rows[1].players), log)
+  assert.equal(log[0].from, 'Guest')
+  assert.equal(session.players[0].name, 'Guest')
+})
+
+test('primary accounts take precedence when both players appear or the guest joins separately', () => {
+  const friend = { id: 'main', name: 'Friend', matchAccounts: { session: 'guest' } }
+  const guest = { id: 'guest', name: 'Guest' }
+  const session = { id: 'session', players: [guest, { id: 'main', name: 'Friend' }] }
+  assert.deepEqual(
+    matchRoster(session, [friend]).map((p) => p.member),
+    [undefined, 0],
+  )
+  assert.equal(matchRoster({ ...session, players: [guest] }, [friend, guest])[0].member, 1)
+})
 
 test('default dates include the entire archive and an explicit week stays limited', () => {
   const archived = { ...match, date: '2026-11-25T00:00:00Z' }

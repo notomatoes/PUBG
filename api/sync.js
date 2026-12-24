@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
 import { archiveTimelines, load, save, replay, fillDeaths } from '../lib/store.js'
 
@@ -10,7 +11,6 @@ function authorized(header, secret) {
 }
 
 function view(state) {
-  const members = new Map(state.members.map((p, i) => [p.id, i]))
   return {
     updated: state.updated,
     pending: state.pending,
@@ -19,7 +19,7 @@ function view(state) {
     members: state.members.map((p) => p.name),
     matches: state.matches.map((m) => ({
       ...m,
-      players: m.players.map(({ id, ...player }) => ({ ...player, member: members.get(id) })),
+      players: matchRoster(m, state.members),
     })),
   }
 }
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && id) {
       const match = state.matches.find((m) => m.id === id)
       if (!match) throw new ApiError(404, '没有找到这场对局')
-      return res.json(await replay(match))
+      return res.json(memberEvents(await replay(match), matchRoster(match, state.members)))
     }
     if (req.method === 'POST' || cron) {
       const { action, name } = cron ? { action: 'sync' } : req.body || {}
@@ -69,8 +69,9 @@ export default async function handler(req, res) {
           const position = state.members.findIndex((p) => p.name === name)
           if (position < 1) throw new ApiError(400, '无法移除该成员')
           state.members.splice(position, 1)
-          const remaining = new Set(state.members.map((p) => p.id))
-          state.matches = state.matches.filter((m) => m.players.some((p) => remaining.has(p.id)))
+          state.matches = state.matches.filter((m) =>
+            matchRoster(m, state.members).some((player) => player.member != null),
+          )
         } else throw new ApiError(400, '未知操作')
       }
       if (action !== 'remove') {

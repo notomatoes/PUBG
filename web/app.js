@@ -642,7 +642,9 @@ async function detail(id) {
         (x.member === member ? 'selected' : '') +
         '"><td>#' +
         x.rank +
-        '</td><td>' +
+        '</td><td' +
+        (x.playedAs ? ' title="本局游戏 ID · ' + escape(x.playedAs) + '"' : '') +
+        '>' +
         escape(x.name) +
         '</td><td>' +
         x.kills +
