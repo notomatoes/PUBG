@@ -14,6 +14,7 @@ function view(state) {
   return {
     updated: state.updated,
     pending: state.pending,
+    pendingLogs: state.pendingLogs,
     season: state.season?.id,
     members: state.members.map((p) => p.name),
     matches: state.matches.map((m) => ({
@@ -24,6 +25,7 @@ function view(state) {
 }
 
 export default async function handler(req, res) {
+  const deadline = Date.now() + 85000
   res.setHeader('Cache-Control', 'no-store')
   try {
     const cron = authorized(req.headers.authorization, process.env.CRON_SECRET)
@@ -39,7 +41,7 @@ export default async function handler(req, res) {
       const { action, name } = cron ? { action: 'sync' } : req.body || {}
       let added
       if (action === 'sync') {
-        if (!cron && state.updated > Date.now() - (state.pending ? 30000 : 300000))
+        if (!cron && state.updated > Date.now() - (state.pending || state.pendingLogs ? 30000 : 300000))
           return res.json(view(state))
       } else {
         if (!authorized(req.headers.authorization, process.env.SQUAD_ADMIN))
@@ -59,7 +61,7 @@ export default async function handler(req, res) {
       }
       if (action !== 'remove') {
         await sync(state, added, cron ? 400 : 120)
-        await fillDeaths(state, 1)
+        await fillDeaths(state, deadline)
       }
       await save(state, etag)
     }

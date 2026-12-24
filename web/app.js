@@ -63,7 +63,38 @@ async function request(body, token = '', query = '') {
   return result
 }
 
+function restoreFilters() {
+  const params = new URLSearchParams(location.search)
+  member = Math.max(0, data.members.indexOf(params.get('player')))
+  opponent = data.members.indexOf(params.get('vs'))
+  if (opponent < 0) opponent = member === 0 ? 1 : 0
+  filter = Object.hasOwn(modes, params.get('mode')) ? params.get('mode') : ''
+  for (const id of ['period', 'map', 'start', 'end']) {
+    const field = $(id)
+    const initial = field.value
+    if (params.has(id)) field.value = params.get(id)
+    if (!field.value) field.value = initial
+  }
+}
+
+function updateLink() {
+  const url = new URL(location.href)
+  const params = new URLSearchParams()
+  if (member) params.set('player', data.members[member])
+  if (tab === 'compare' && data.members[opponent]) params.set('vs', data.members[opponent])
+  if (filter) params.set('mode', filter)
+  if ($('map').value) params.set('map', $('map').value)
+  if ($('period').value !== '7') params.set('period', $('period').value)
+  if ($('period').value === 'custom') {
+    params.set('start', $('start').value)
+    params.set('end', $('end').value)
+  }
+  url.search = params.toString()
+  if (url.href !== location.href) window.history.replaceState(null, '', url)
+}
+
 function load(next) {
+  const first = !data
   data = next
   const map = $('map').value
   $('map').innerHTML =
@@ -72,11 +103,13 @@ function load(next) {
       .map((key) => '<option value="' + escape(key) + '">' + mapLabel({ map: key }) + '</option>')
       .join('')
   $('map').value = map
+  if (first) restoreFilters()
   if (member >= data.members.length) member = 0
   if (opponent >= data.members.length || member === opponent) opponent = member === 0 ? 1 : 0
   $('season').textContent = data.season ? 'SEASON ' + data.season.split('-').pop() : 'PUBG'
   $('updated').textContent = data.updated ? '更新于 ' + timestamp(data.updated) + ' · 北京时间' : ''
   $('status').textContent = data.pending ? '还有 ' + data.pending + ' 场待同步，请稍后再次同步。' : ''
+  if (data.pendingLogs) $('status').textContent += '有 ' + data.pendingLogs + ' 场团队淘汰赛待补齐死亡记录。'
   render()
 }
 
@@ -336,6 +369,7 @@ function history(rows) {
 function render() {
   if (!data) return
   tab = ['history', 'compare'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home'
+  updateLink()
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
   $('modes').innerHTML = Object.entries(modes)
     .map(([k, v]) => '<button aria-pressed="' + (filter === k) + '" data-type="' + k + '">' + v + '</button>')
@@ -574,6 +608,7 @@ document.addEventListener('change', (e) => {
 $('start').value = localDate(Date.now() - 6 * 86400000)
 $('end').value = localDate(Date.now())
 window.addEventListener('hashchange', () => {
+  if (data) restoreFilters()
   limit = 10
   render()
   window.scrollTo(0, 0)
