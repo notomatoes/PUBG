@@ -24,14 +24,28 @@ function view(state) {
   }
 }
 
+// Preview deployments can read the public scoreboard without production credentials.
+async function preview(res, id) {
+  const url = new URL('https://pubg.huopijiu.com/api/sync')
+  if (id) url.searchParams.set('match', id)
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
+  const result = await response.json()
+  if (!id && response.ok) result.readOnly = true
+  return res.status(response.status).json(result)
+}
+
 export default async function handler(req, res) {
   const deadline = Date.now() + 85000
   res.setHeader('Cache-Control', 'no-store')
   try {
     const cron = authorized(req.headers.authorization, process.env.CRON_SECRET)
     if (!['GET', 'POST'].includes(req.method)) throw new ApiError(405, '请求方式错误')
-    const { state, etag } = await load()
     const id = new URL(req.url, 'http://local').searchParams.get('match')
+    if (process.env.VERCEL_ENV === 'preview') {
+      if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
+      return await preview(res, id)
+    }
+    const { state, etag } = await load()
     if (req.method === 'GET' && id) {
       const match = state.matches.find((m) => m.id === id)
       if (!match) throw new ApiError(404, '没有找到这场对局')

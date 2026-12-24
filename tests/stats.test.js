@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterMatches, stats } from '../web/stats.js'
+import { filterMatches, playerRows, stats } from '../web/stats.js'
 import { parseMatch } from '../lib/pubg.js'
 import { summarize } from '../lib/replay.js'
 
@@ -34,6 +34,40 @@ test('TDM counts every life and only the selected player', () => {
   assert.equal(stats([match], 1).wins, 1)
   assert.equal(stats([match], 2).count, 0)
   assert.ok(Number.isNaN(stats([{ ...match, players: [{ member: 0, kills: 12 }] }], 0).kd))
+})
+
+test('battle stats count only standard and ranked matches, even with missing arcade telemetry', () => {
+  const standard = {
+    ...match,
+    type: 'official',
+    mode: 'squad',
+    players: [{ member: 0, kills: 2, damage: 210, death: 'byplayer' }],
+  }
+  const ranked = {
+    ...standard,
+    type: 'competitive',
+    players: [{ member: 0, kills: 4, damage: 510, death: 'alive' }],
+  }
+  const arcade = { ...match, type: 'arcade', players: [{ member: 0, kills: 31, damage: 4100 }] }
+  const rows = [
+    match,
+    standard,
+    ranked,
+    arcade,
+    { ...standard, type: 'airoyale' },
+    { ...standard, type: 'event' },
+  ]
+  const scoped = (type) => filterMatches(rows, { period: 'all', type }, now)
+  const battle = stats(scoped('battle'), 0)
+  assert.equal(battle.count, 2)
+  assert.equal(battle.kd, 6)
+  assert.equal(battle.damage, 360)
+  assert.equal(stats(scoped('battle'), 1).count, 0)
+  assert.equal(stats(scoped('official'), 0).damage, 210)
+  assert.equal(stats(scoped('competitive'), 0).damage, 510)
+  assert.equal(stats(scoped('custom'), 0).damage, 2035)
+  assert.equal(stats(scoped('custom'), 0).kd, 0.7)
+  assert.equal(playerRows(scoped(''), 0).length, rows.length)
 })
 
 test('keep both tracked teams and prioritize custom flag', () => {

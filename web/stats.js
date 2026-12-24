@@ -50,16 +50,23 @@ export function filterMatches(matches, filters, now = Date.now()) {
   else if (period !== 'all') from = localDate(now - (Number(period) - 1) * 86400000)
   return matches.filter((m) => {
     const day = localDate(m.date)
-    return (!type || m.type === type) && (!map || m.map === map) && day >= from && day <= to
+    const inMode =
+      type === 'battle' ? m.type === 'official' || m.type === 'competitive' : !type || m.type === type
+    return inMode && (!map || m.map === map) && day >= from && day <= to
   })
 }
 
-export function stats(matches, member) {
+export function playerRows(matches, member) {
   const rows = []
   for (const match of matches) {
     const player = match.players.find((p) => p.member === member)
     if (player) rows.push({ match, player })
   }
+  return rows
+}
+
+export function stats(matches, member) {
+  const rows = playerRows(matches, member)
   const sum = (field) => rows.reduce((s, r) => s + (r.player[field] || 0), 0)
   const count = rows.length
   const divisor = count || 1
