@@ -91,6 +91,10 @@ export function playerRows(matches, member) {
   return rows
 }
 
+export function dpm(damage, time) {
+  return time > 0 ? (damage * 60) / time : NaN
+}
+
 export function stats(matches, member) {
   const rows = playerRows(matches, member)
   const sum = (field) => rows.reduce((s, r) => s + (r.player[field] || 0), 0)
@@ -102,6 +106,8 @@ export function stats(matches, member) {
     if (match.mode === 'tdm') return total + (player.deaths ?? NaN)
     return total + Number(player.death !== 'alive')
   }, 0)
+  const damage = sum('damage')
+  const time = sum('time')
   return {
     rows,
     member,
@@ -111,11 +117,12 @@ export function stats(matches, member) {
     deaths,
     kd: deaths === 0 ? kills : kills / deaths,
     win: (wins / divisor) * 100,
-    damage: sum('damage') / divisor,
+    damage: damage / divisor,
+    dpm: dpm(damage, time),
     avg: kills / divisor,
     assists: sum('assists') / divisor,
     head: (sum('head') / (kills || 1)) * 100,
-    time: sum('time') / divisor,
+    time: time / divisor,
     distance: sum('longest') / divisor,
   }
 }

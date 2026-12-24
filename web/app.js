@@ -2,6 +2,7 @@ import {
   types,
   maps,
   modeName,
+  dpm,
   stats,
   playerRows,
   localDate,
@@ -59,7 +60,15 @@ const modes = {
   arcade: '街机',
 }
 const historyModes = { ...modes, '': '全部对局' }
-const columns = { count: '场次', wins: '胜场', win: '胜率', kd: 'K/D', avg: '场均击杀', damage: '场均伤害' }
+const columns = {
+  count: '场次',
+  wins: '胜场',
+  win: '胜率',
+  kd: 'K/D',
+  avg: '场均击杀',
+  damage: '场均伤害',
+  dpm: '分均伤害',
+}
 const metrics = (rows) => rows.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('')
 const empty = '<p class="empty">这个条件下暂无对局，试试其他日期或模式。</p>'
 
@@ -167,9 +176,8 @@ function value(row, key) {
 }
 
 function ranking() {
-  const sorted = [...board].sort(
-    (a, b) => (b.count ? b[sort] : -1) - (a.count ? a[sort] : -1) || b.kills - a.kills,
-  )
+  const score = (row) => (row.count && Number.isFinite(row[sort]) ? row[sort] : -1)
+  const sorted = [...board].sort((a, b) => score(b) - score(a) || b.kills - a.kills)
   const heading = Object.entries(columns)
     .map(
       ([key, name]) =>
@@ -388,6 +396,7 @@ function history(rows) {
         metrics([
           ['击杀', p.kills],
           ['伤害', p.damage],
+          ['分均', number(dpm(p.damage, p.time), 0)],
           [tdm ? '死亡' : '助攻', tdm ? (p.deaths ?? '—') : p.assists],
           ['爆头', p.head],
           ['时长', clock(p.time)],
@@ -457,6 +466,7 @@ function render() {
     ['胜率', value(selected, 'win')],
     ['K/D', value(selected, 'kd')],
     ['场均伤害', value(selected, 'damage')],
+    ['分均伤害', value(selected, 'dpm')],
     ['总击杀', selected.kills],
   ])
   const common = selected.rows.filter((r) => r.match.players.some((p) => p.member === opponent))
@@ -634,7 +644,7 @@ async function detail(id) {
   const p = m.players.find((player) => player.member === member)
   const rows = [...m.players].sort((a, b) => a.rank - b.rank || b.kills - a.kills)
   const tdm = m.mode === 'tdm'
-  const columns = ['排名', '玩家', '击杀', tdm ? '死亡' : '击倒', '伤害', '助攻', '爆头', '最远击杀']
+  const columns = ['排名', '玩家', '击杀', tdm ? '死亡' : '击倒', '伤害', '分均伤害', '助攻', '爆头', '最远击杀']
   const scores = rows
     .map(
       (x) =>
@@ -652,6 +662,8 @@ async function detail(id) {
         (tdm ? (x.deaths ?? '—') : x.knocks) +
         '</td><td>' +
         x.damage +
+        '</td><td>' +
+        number(dpm(x.damage, x.time), 0) +
         '</td><td>' +
         x.assists +
         '</td><td>' +
@@ -726,7 +738,7 @@ document.addEventListener('click', (e) => {
   if (item.id === 'help')
     return modal(
       '指标说明',
-      '<p>默认合计标准匹配和排位。自定义房间、街机各自统计。场均伤害为所选范围的总伤害除以对局数。</p><p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
+      '<p>默认合计标准匹配和排位。自定义房间、街机各自统计。场均伤害为所选范围的总伤害除以对局数，分均伤害（每分钟伤害）为总伤害除以总生存分钟数。</p><p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
     )
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
   if (d.match) return detail(d.match)

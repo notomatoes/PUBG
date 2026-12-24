@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { combatStats, dateRange, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
+import { combatStats, dateRange, dpm, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
 import { parseMatch } from '../lib/pubg.js'
 import { summarize, countDeaths } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
@@ -220,4 +220,26 @@ test('all friends, individual perspectives, shared rescues and legacy kills', ()
   assert.equal(countDeaths(log, 'Alpha'), 0)
   assert.equal(countDeaths(log, 'Charlie'), 1)
   assert.equal(countDeaths([{ from: 'Alpha', to: 'Bravo' }], 'Bravo'), 1)
+})
+
+test('damage per minute weights matches by survival time and handles zero time', () => {
+  const short = {
+    ...match,
+    type: 'official',
+    mode: 'squad',
+    players: [{ member: 0, kills: 1, damage: 150, time: 60, death: 'byplayer' }],
+  }
+  const long = {
+    ...short,
+    players: [{ member: 0, kills: 3, damage: 450, time: 540, death: 'alive' }],
+  }
+  const zero = {
+    ...short,
+    players: [{ member: 0, kills: 0, damage: 0, time: 0, death: 'byplayer' }],
+  }
+  assert.equal(dpm(150, 60), 150)
+  assert.ok(Number.isNaN(dpm(0, 0)))
+  assert.ok(Number.isNaN(stats([zero], 0).dpm))
+  assert.equal(stats([short, long], 0).dpm, 60)
+  assert.ok(Number.isNaN(stats([], 0).dpm))
 })
