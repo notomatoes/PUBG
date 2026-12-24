@@ -42,13 +42,13 @@ export function dateRange({ period, start, end }, now = Date.now()) {
     const to = period === 'day' ? from : end || from
     return from > to ? [to, from] : [from, to]
   }
-  if (period === 'all') return ['', today]
   if (period === 'today') return [today, today]
   if (period === 'yesterday') {
     const yesterday = localDate(now - 86400000)
     return [yesterday, yesterday]
   }
-  return [localDate(now - (period === '14' ? 13 : 6) * 86400000), today]
+  if (period === '7' || period === '14') return [localDate(now - (Number(period) - 1) * 86400000), today]
+  return ['', today]
 }
 
 export function filterMatches(matches, filters, now = Date.now()) {

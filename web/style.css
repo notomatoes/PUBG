@@ -88,7 +88,8 @@ nav,
 .metrics,
 .intro,
 .filters,
-#dates,
+.selects,
+.date-footer,
 #period,
 .date-range,
 .friend-tabs,
@@ -310,7 +311,8 @@ footer,
   background: #34363d;
 }
 select,
-input {
+input,
+#date-label {
   border: 1px solid #393c41;
   border-radius: 3px;
   background: #1b1d21;
@@ -318,7 +320,8 @@ input {
   height: 42px;
   min-width: 0;
 }
-select {
+select,
+#date-label {
   min-width: 132px;
   padding-right: 34px;
   appearance: none;
@@ -331,10 +334,48 @@ select {
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+.selects {
+  gap: 8px;
+  margin-left: auto;
+}
 #dates {
-  gap: 8px 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
+  position: relative;
+}
+#date-label {
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+#date-label::-webkit-details-marker {
+  display: none;
+}
+#dates[open] summary,
+#date-label:focus-visible {
+  border-color: var(--gold);
+}
+.date-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  width: min(404px, 94vw);
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid #393c41;
+  border-radius: 5px;
+  box-shadow: 0 8px 24px #0008;
+}
+.date-footer {
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+#date-done {
+  padding: 6px 4px;
+  color: var(--gold);
+  flex: none;
 }
 #period,
 .date-range,
@@ -349,6 +390,11 @@ select {
   border-radius: 3px;
   border: 1px solid var(--stroke);
 }
+#period button {
+  flex: 1 0 auto;
+  padding: 6px 3px;
+  font-size: 13px;
+}
 #period button:hover,
 .friend-tabs button:hover {
   border-color: #777;
@@ -362,21 +408,29 @@ select {
 .friend-tabs button[aria-pressed='true']:not([data-friend='all'])::before {
   content: '✓';
 }
+.date-range {
+  margin-top: 10px;
+}
+.date-range input {
+  flex: 1;
+  width: 0;
+}
 .date-range select,
 .date-range input {
   height: 38px;
-  padding: 6px 9px;
+  padding: 6px;
+  font-size: 13px;
 }
 .date-range select {
-  min-width: 78px;
-  padding-right: 30px;
+  flex: none;
+  min-width: 64px;
+  padding-right: 23px;
   background-position:
     calc(100% - 17px) 16px,
     calc(100% - 12px) 16px;
 }
 #archive {
-  color: var(--muted);
-  margin-left: auto;
+  font-size: 12px;
 }
 #status:not(:empty) {
   margin: 18px 0;
@@ -794,7 +848,8 @@ footer.wrap {
   #modes button {
     padding: 8px 16px;
   }
-  select {
+  select,
+  #date-label {
     min-width: 110px;
   }
   .match {
@@ -877,29 +932,27 @@ footer.wrap {
     margin: 10px 0 14px;
   }
   #modes,
-  #period,
-  .date-range {
+  .selects {
     width: 100%;
   }
-  #period button {
-    flex: 1 0 auto;
-    padding: 6px 2px;
+  .selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #date-label {
+    height: 39px;
+    min-width: 0;
     font-size: 13px;
+    padding-left: 10px;
+    padding-right: 28px;
   }
-  .date-range input {
-    flex: 1;
-    width: 0;
+  .date-panel {
+    padding: 9px;
+  }
+  .date-range input,
+  #period button {
     font-size: 12px;
-    padding: 4px;
-  }
-  .date-range select {
-    flex: none;
-    font-size: 12px;
-    min-width: 64px;
-    padding: 4px 22px 4px 6px;
-  }
-  #archive {
-    margin-left: 0;
+    padding: 4px 2px;
   }
   #modes button {
     flex: 1 0 auto;

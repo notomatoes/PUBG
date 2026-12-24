@@ -50,7 +50,7 @@ let member = 0,
   limit = 10,
   filter = ''
 let tab = 'home'
-let period = '7'
+let period = 'all'
 const modes = {
   battle: '匹配＋排位',
   official: '标准匹配',
@@ -90,7 +90,7 @@ function restoreFilters() {
   filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
   $('map').value = params.get('map') || ''
   const key = params.get('period')
-  period = ['today', 'yesterday', '7', '14', 'all', 'day', 'custom'].includes(key) ? key : '7'
+  period = ['today', 'yesterday', '7', '14', 'all', 'day', 'custom'].includes(key) ? key : 'all'
   $('start').value = params.get('start') || ''
   $('end').value = params.get('end') || ''
 }
@@ -103,9 +103,14 @@ function renderDates(now) {
   $('archive').textContent = last
     ? '小队存档 · ' + earliest + ' 至 ' + localDate(last.date) + '（北京时间）'
     : ''
-  $('period')
-    .querySelectorAll('button')
-    .forEach((button) => button.setAttribute('aria-pressed', button.dataset.period === period))
+  let label = from === to ? from : from.slice(5) + ' 至 ' + to.slice(5)
+  for (const button of $('period').children) {
+    const active = button.dataset.period === period
+    button.setAttribute('aria-pressed', active)
+    if (active) label = button.textContent
+  }
+  $('date-label').textContent = label
+  $('date-label').title = period === 'all' ? $('archive').textContent : from + ' 至 ' + to
   $('range').value = period === 'day' ? 'day' : 'custom'
   $('start').max = $('end').max = localDate(now)
   $('start').value = from || earliest || to
@@ -121,7 +126,7 @@ function updateLink() {
   if (tab === 'compare' && data.members[opponent]) params.set('vs', data.members[opponent])
   if (filter) params.set('mode', filter)
   if ($('map').value) params.set('map', $('map').value)
-  if (period !== '7') params.set('period', period)
+  if (period !== 'all') params.set('period', period)
   if (period === 'custom' || period === 'day') {
     params.set('start', $('start').value)
     if (period === 'custom') params.set('end', $('end').value)
@@ -697,13 +702,22 @@ async function refresh(manual) {
     $('sync').disabled = false
   }
 }
+function closeDates() {
+  $('dates').open = false
+  $('date-label').focus({ preventScroll: true })
+}
+$('dates').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeDates()
+})
 document.addEventListener('click', (e) => {
+  if (!$('dates').contains(e.target)) $('dates').open = false
   const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],button')
   if (!item) return
   const target = item.closest('[data-member]') || item
   const d = target.dataset
   if (item.id === 'sync') return refresh(true)
   if (item.id === 'close') return $('modal').close()
+  if (item.id === 'date-done') return closeDates()
   if (!data) return
   if (item.id === 'manage' || item.id === 'first') return roster(true)
   if (item.id === 'pick' || item.id === 'swapPlayer') return roster(!data.members.length)
@@ -722,6 +736,7 @@ document.addEventListener('click', (e) => {
     limit = 10
   } else if (d.period) {
     period = d.period
+    closeDates()
     limit = 10
   } else if (d.type !== undefined) {
     filter = d.type

@@ -37,26 +37,34 @@
     <main class="wrap">
       <div class="filters">
         <div id="modes"></div>
-        <select id="map" aria-label="地图"></select>
-      </div>
-      <div id="dates" role="group" aria-label="对局日期（北京时间）">
-        <div id="period">
-          <button data-period="today">今天</button>
-          <button data-period="yesterday">昨天</button>
-          <button data-period="7">近 7 天</button>
-          <button data-period="14">近 14 天</button>
-          <button data-period="all">全部时间</button>
+        <div class="selects">
+          <select id="map" aria-label="地图"></select>
+          <details id="dates">
+            <summary id="date-label">全部时间</summary>
+            <div class="date-panel" role="group" aria-label="对局日期（北京时间）">
+              <div id="period">
+                <button data-period="all">全部时间</button>
+                <button data-period="today">今天</button>
+                <button data-period="yesterday">昨天</button>
+                <button data-period="7">近 7 天</button>
+                <button data-period="14">近 14 天</button>
+              </div>
+              <div class="date-range">
+                <select id="range" aria-label="日期选择方式">
+                  <option value="custom">区间</option>
+                  <option value="day">单日</option>
+                </select>
+                <input type="date" id="start" aria-label="开始日期" />
+                <span id="until">至</span>
+                <input type="date" id="end" aria-label="结束日期" />
+              </div>
+              <div class="date-footer">
+                <small id="archive"></small>
+                <button id="date-done">完成</button>
+              </div>
+            </div>
+          </details>
         </div>
-        <div class="date-range">
-          <select id="range" aria-label="日期选择方式">
-            <option value="custom">区间</option>
-            <option value="day">单日</option>
-          </select>
-          <input type="date" id="start" aria-label="开始日期" />
-          <span id="until">至</span>
-          <input type="date" id="end" aria-label="结束日期" />
-        </div>
-        <small id="archive"></small>
       </div>
       <div id="status" role="status">正在读取小队战绩…</div>
       <div id="content"></div>

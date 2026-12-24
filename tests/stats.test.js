@@ -16,6 +16,13 @@ const match = {
   ],
 }
 
+test('default dates include the entire archive and an explicit week stays limited', () => {
+  const archived = { ...match, date: '2026-11-25T00:00:00Z' }
+  const rows = [match, archived]
+  assert.deepEqual(filterMatches(rows, {}, now), rows)
+  assert.deepEqual(filterMatches(rows, { period: '7' }, now), [match])
+})
+
 test('Beijing calendar dates and match filters intersect', () => {
   const late = { ...match, date: '2026-12-23T16:00:00Z' }
   const standard = { ...match, type: 'official' }
