@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { combatStats, dateRange, dpm, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
-import { parseMatch } from '../lib/pubg.js'
+import { parseMatch, sync } from '../lib/pubg.js'
 import { summarize, countDeaths } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
 
@@ -242,4 +242,103 @@ test('damage per minute weights matches by survival time and handles zero time',
   assert.ok(Number.isNaN(stats([zero], 0).dpm))
   assert.equal(stats([short, long], 0).dpm, 60)
   assert.ok(Number.isNaN(stats([], 0).dpm))
+})
+
+test('sync skips state mutations when there are no new matches or changes', async () => {
+  const originalFetch = globalThis.fetch
+  const initialUpdated = Date.parse('2026-12-24T01:00:00Z')
+  const state = {
+    members: [{ id: 'p1', name: 'Alpha' }],
+    season: { id: 'season-1', at: Date.now() },
+    pending: 0,
+    updated: initialUpdated,
+    matches: [{ id: 'm1', date: '2026-12-24T00:00:00Z', players: [{ id: 'p1', name: 'Alpha' }] }],
+  }
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes('players?filter[playerIds]=')) {
+      return Response.json({
+        data: [
+          {
+            id: 'p1',
+            attributes: { name: 'Alpha' },
+            relationships: { matches: { data: [{ id: 'm1' }] } },
+          },
+        ],
+      })
+    }
+    throw new Error('Unexpected fetch: ' + href)
+  }
+  try {
+    const result = await sync(state, undefined, 10)
+    assert.deepEqual(result, { changed: false, addedMatches: [] })
+    assert.equal(state.updated, initialUpdated)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('sync marks state changed and returns newly fetched matches', async () => {
+  const originalFetch = globalThis.fetch
+  const state = {
+    members: [{ id: 'p1', name: 'Alpha' }],
+    season: { id: 'season-1', at: Date.now() },
+    pending: 0,
+    updated: 1,
+    matches: [],
+  }
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes('players?filter[playerIds]=')) {
+      return Response.json({
+        data: [
+          {
+            id: 'p1',
+            attributes: { name: 'Alpha' },
+            relationships: { matches: { data: [{ id: 'm2' }] } },
+          },
+        ],
+      })
+    }
+    if (href.endsWith('/matches/m2')) {
+      return Response.json({
+        data: {
+          id: 'm2',
+          attributes: {
+            createdAt: '2026-12-24T01:30:00Z',
+            duration: 600,
+            mapName: 'Tiger_Main',
+            gameMode: 'squad',
+            matchType: 'official',
+            isCustomMatch: false,
+          },
+        },
+        included: [
+          {
+            type: 'participant',
+            id: 'pt1',
+            attributes: {
+              stats: { playerId: 'p1', name: 'Alpha', kills: 2, damageDealt: 240, timeSurvived: 600 },
+            },
+          },
+          {
+            type: 'roster',
+            attributes: { stats: { rank: 3, teamId: 1 } },
+            relationships: { participants: { data: [{ id: 'pt1' }] } },
+          },
+        ],
+      })
+    }
+    throw new Error('Unexpected fetch: ' + href)
+  }
+  try {
+    const result = await sync(state, undefined, 10)
+    assert.equal(result.changed, true)
+    assert.equal(result.addedMatches.length, 1)
+    assert.equal(result.addedMatches[0].id, 'm2')
+    assert.equal(state.matches.length, 1)
+    assert.ok(state.updated > 1)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

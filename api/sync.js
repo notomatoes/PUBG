@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
-import { archiveTimelines, load, save, replay, fillDeaths } from '../lib/store.js'
+import { archiveTimelines, load, save, replay, fillDeaths, saveTimelines } from '../lib/store.js'
 
 function authorized(header, secret) {
   if (!secret || !header) return false
@@ -40,7 +40,9 @@ export default async function handler(req, res) {
   try {
     const cron = authorized(req.headers.authorization, process.env.CRON_SECRET)
     if (!['GET', 'POST'].includes(req.method)) throw new ApiError(405, '请求方式错误')
-    const id = new URL(req.url, 'http://local').searchParams.get('match')
+    const params = new URL(req.url, 'http://local').searchParams
+    const id = params.get('match')
+    const sweep = cron && params.get('sweep') === '1'
     if (process.env.VERCEL_ENV === 'preview') {
       if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
       return await preview(res, id)
@@ -74,15 +76,36 @@ export default async function handler(req, res) {
           )
         } else throw new ApiError(400, '未知操作')
       }
-      if (action !== 'remove') {
-        await sync(state, added, cron ? 400 : 120)
-        await fillDeaths(state, deadline)
+      let saved = false
+      let addedMatches = []
+      let filledIds = new Set()
+      if (action === 'remove') {
+        await save(state, etag)
+        saved = true
+      } else {
+        const result = await sync(state, added, cron ? 400 : 120)
+        addedMatches = result.addedMatches
+        const deaths = await fillDeaths(state, deadline)
+        filledIds = deaths.filledIds
+        if (result.changed || deaths.changed) {
+          await save(state, etag)
+          saved = true
+        }
       }
-      await save(state, etag)
-    }
-    if (cron) {
-      await archiveTimelines(state.matches, deadline)
-      return res.json({ matches: state.matches.length, pending: state.pending })
+      if (cron) {
+        if (sweep) await archiveTimelines(state.matches, deadline)
+        else {
+          const unarchived = addedMatches.filter((m) => !filledIds.has(m.id))
+          if (unarchived.length) await saveTimelines(unarchived, deadline)
+        }
+        return res.json({
+          matches: state.matches.length,
+          added: addedMatches.length,
+          saved,
+          pending: state.pending,
+          pendingLogs: state.pendingLogs,
+        })
+      }
     }
     return res.json(view(state))
   } catch (error) {
