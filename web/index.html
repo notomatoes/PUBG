@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101113" />
+    <title>Squad Stats · PUBG 小队战绩</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="preload" as="image" href="/squad.webp" />
+    <link rel="preload" as="font" href="/barlow.ttf" type="font/ttf" crossorigin />
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="logo" href="#home"><b>PUBG</b> SQUAD STATS</a>
+        <nav><a href="#home">战绩总览</a><a href="#history">对局记录</a><a href="#compare">好友对比</a></nav>
+        <div class="tools">
+          <button id="manage"><i data-icon="people"></i>管理好友</button>
+          <button class="primary" id="sync"><i data-icon="sync"></i>同步战绩</button>
+        </div>
+      </div>
+    </header>
+    <section class="hero">
+      <div class="wrap">
+        <div class="profile">
+          <span id="face" class="avatar"></span>
+          <div>
+            <div class="intro"><span>STEAM</span><span id="season"></span></div>
+            <button id="pick" aria-haspopup="dialog">
+              <strong id="name">SQUAD STATS</strong><i data-icon="down"></i>
+            </button>
+          </div>
+        </div>
+        <div class="metrics" id="metrics" aria-live="polite"></div>
+      </div>
+    </section>
+    <main class="wrap">
+      <div class="filters">
+        <div id="modes"></div>
+        <div class="selects">
+          <select id="map" aria-label="地图"></select>
+          <select id="period" aria-label="日期范围">
+            <option value="7">近 7 天</option>
+            <option value="yesterday">昨天</option>
+            <option value="today">今天</option>
+            <option value="14">近 14 天</option>
+            <option value="all">全部时间</option>
+            <option value="custom">自选日期</option>
+          </select>
+        </div>
+      </div>
+      <div id="dates" hidden>
+        <input type="date" id="start" aria-label="开始日期" /> 至
+        <input type="date" id="end" aria-label="结束日期" />
+      </div>
+      <div id="status" role="status">正在读取小队战绩…</div>
+      <div id="content"></div>
+    </main>
+    <footer class="wrap"><span>数据来自 PUBG API · 非官方网站</span><span id="updated"></span></footer>
+    <dialog id="modal"><div id="inside"></div></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

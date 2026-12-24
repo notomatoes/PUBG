@@ -1,0 +1,581 @@
+import { types, maps, modeName, stats, localDate, filterMatches } from './stats.js'
+
+const $ = (id) => document.getElementById(id)
+const paths = {
+  people:
+    'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3a4 4 0 0 1 0 8M17 14q5 1 5 7',
+  sync: 'M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1',
+  down: 'm6 9 6 6 6-6',
+  right: 'm9 5 7 7-7 7',
+  close: 'M5 5l14 14M19 5 5 19',
+  trophy: 'M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5M7 21h10',
+  chart: 'm12 2 9 5v10l-9 5-9-5V7zM12 2v10l9 5M12 12l-9 5M12 7l5 3-1 5-6 2-4-6z',
+  list: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+}
+const icon = (name) =>
+  '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  paths[name] +
+  '"/></svg>'
+document.querySelectorAll('[data-icon]').forEach((el) => (el.outerHTML = icon(el.dataset.icon)))
+const escape = (value) =>
+  String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const number = (v, n = 0) => (Number.isFinite(v) ? v.toFixed(n) : '—')
+const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+const timestamp = (date) =>
+  new Date(new Date(date).getTime() + 28800000).toISOString().slice(5, 16).replace('T', ' ')
+const face = (i) => '<span aria-hidden="true" class="avatar a' + (i % 4) + ' tone' + i + '"></span>'
+const title = (key, label) => '<h2>' + icon(key) + label + '</h2>'
+const label = (m) => escape((types[m.type] || m.type) + ' · ' + modeName(m.mode))
+const mapLabel = (m) => escape(maps[m.map] || m.map.replace('_Main', ''))
+let data, board, selected, chartOther, timer
+let member = 0,
+  opponent = 1,
+  sort = 'damage',
+  limit = 10,
+  filter = ''
+let tab = 'home'
+const modes = { '': '全部对局', official: '标准', custom: '自定义', competitive: '排位', arcade: '街机' }
+const columns = { count: '场次', wins: '胜场', win: '胜率', kd: 'K/D', avg: '场均击杀', damage: '场均伤害' }
+const metrics = (rows) => rows.map(([k, v]) => '<div><span>' + k + '</span><b>' + v + '</b></div>').join('')
+const empty = '<p class="empty">这个条件下暂无对局，试试其他日期或模式。</p>'
+
+function toast(message) {
+  clearTimeout(timer)
+  $('toast').textContent = message
+  $('toast').hidden = false
+  timer = setTimeout(() => ($('toast').hidden = true), 3800)
+}
+
+async function request(body, token = '', query = '') {
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = 'Bearer ' + token
+  const response = await fetch(
+    '/api/sync' + query,
+    body ? { method: 'POST', headers, body: JSON.stringify(body) } : {},
+  )
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || '请求失败')
+  return result
+}
+
+function load(next) {
+  data = next
+  const map = $('map').value
+  $('map').innerHTML =
+    '<option value="">全部地图</option>' +
+    [...new Set(data.matches.map((m) => m.map))]
+      .map((key) => '<option value="' + escape(key) + '">' + mapLabel({ map: key }) + '</option>')
+      .join('')
+  $('map').value = map
+  if (member >= data.members.length) member = 0
+  if (opponent >= data.members.length || member === opponent) opponent = member === 0 ? 1 : 0
+  $('season').textContent = data.season ? 'SEASON ' + data.season.split('-').pop() : 'PUBG'
+  $('updated').textContent = data.updated ? '更新于 ' + timestamp(data.updated) + ' · 北京时间' : ''
+  $('status').textContent = data.pending ? '还有 ' + data.pending + ' 场待同步，请稍后再次同步。' : ''
+  render()
+}
+
+function value(row, key) {
+  if (!row.count) return '—'
+  if (key === 'win') return number(row.win, 1) + '%'
+  return number(row[key], key === 'kd' ? 2 : key === 'avg' ? 1 : 0)
+}
+
+function ranking() {
+  const sorted = [...board].sort(
+    (a, b) => (b.count ? b[sort] : -1) - (a.count ? a[sort] : -1) || b.kills - a.kills,
+  )
+  const heading = Object.entries(columns)
+    .map(
+      ([key, name]) =>
+        '<th><button data-sort="' +
+        key +
+        '" class="' +
+        (key === sort ? 'active' : '') +
+        '">' +
+        name +
+        (key === sort ? ' ↓' : '') +
+        '</button></th>',
+    )
+    .join('')
+  const rows = sorted
+    .map((row, i) => {
+      const n = row.member
+      return (
+        '<tr data-member="' +
+        n +
+        '" class="' +
+        (member === n ? 'selected' : '') +
+        '"><td><span class="rank r' +
+        i +
+        '">' +
+        (row.count ? i + 1 : '–') +
+        '</span></td><td><button class="player">' +
+        face(n) +
+        escape(data.members[n]) +
+        '</button></td>' +
+        Object.keys(columns)
+          .map((k) => '<td class="' + (sort === k ? 'accent' : '') + '">' + value(row, k) + '</td>')
+          .join('') +
+        '</tr>'
+      )
+    })
+    .join('')
+  return (
+    '<section class="card board"><div class="heading">' +
+    title('trophy', '好友排行榜') +
+    '<small>' +
+    data.members.length +
+    ' 名成员</small></div><div class="scroll"><table><thead><tr><th>#</th><th>玩家</th>' +
+    heading +
+    '</tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div></section>'
+  )
+}
+
+const axes = [
+  ['damage', '伤害'],
+  ['avg', '击杀'],
+  ['head', '爆头率'],
+  ['time', '生存'],
+  ['win', '胜率'],
+  ['assists', '助攻'],
+]
+function radar() {
+  const compare = tab === 'compare'
+  const active = board.filter((row) => row.count)
+  const mean = {}
+  const maxima = {}
+  for (const [k] of axes) {
+    mean[k] = active.reduce((s, row) => s + row[k], 0) / (active.length || 1)
+    maxima[k] = Math.max(0.001, ...active.map((row) => row[k]))
+  }
+  chartOther = compare ? board[opponent] : mean
+  if (!selected.count || !chartOther || chartOther.count === 0)
+    return (
+      '<section class="card radar"><div class="heading">' +
+      title('chart', '能力雷达') +
+      '</div>' +
+      empty +
+      '</section>'
+    )
+  function point(i, radius) {
+    const angle = (Math.PI * i) / 3
+    return [170 + radius * Math.sin(angle), 143 - radius * Math.cos(angle)]
+  }
+  const points = (r, row) =>
+    axes.map(([k], i) => point(i, row ? (r * row[k]) / maxima[k] : r).join(',')).join(' ')
+  const grid = [20, 40, 60, 80, 100].map((r) => '<polygon points="' + points(r) + '"/>').join('')
+  const labels = axes
+    .map(([, name], i) => {
+      const [x, y] = point(i, 100)
+      const [tx, ty] = point(i, 131)
+      return (
+        '<path d="M170 143L' +
+        x +
+        ' ' +
+        y +
+        '"/><text x="' +
+        tx +
+        '" y="' +
+        (ty + 5) +
+        '">' +
+        name +
+        '</text>'
+      )
+    })
+    .join('')
+  const dots = axes
+    .map(([key], i) => {
+      const [x, y] = point(i, (100 * selected[key]) / maxima[key])
+      return (
+        '<circle cx="' +
+        x +
+        '" cy="' +
+        y +
+        '" r="3.4"><title>' +
+        number(selected[key], 1) +
+        '</title></circle>'
+      )
+    })
+    .join('')
+  const legend =
+    '<div class="legend"><span>' +
+    escape(data.members[member]) +
+    '</span><span>' +
+    (compare ? escape(data.members[opponent]) : '好友平均') +
+    '</span></div>'
+  return (
+    '<section class="card radar"><div class="heading">' +
+    title('chart', '能力雷达') +
+    '<button id="help" aria-label="指标说明">?</button></div><svg class="plot" viewBox="0 0 340 292" role="img" aria-label="六项能力对比">' +
+    grid +
+    labels +
+    '<polygon class="other" points="' +
+    points(100, chartOther) +
+    '"/><polygon class="mine" points="' +
+    points(100, selected) +
+    '"/>' +
+    dots +
+    '</svg>' +
+    legend +
+    '</section>'
+  )
+}
+
+function compareView() {
+  if (data.members.length < 2) return empty
+  const other = board[opponent]
+  const options = data.members
+    .map(
+      (name, i) =>
+        '<option value="' +
+        i +
+        '" ' +
+        (i === opponent ? 'selected' : '') +
+        (i === member ? ' disabled' : '') +
+        '>' +
+        escape(name) +
+        '</option>',
+    )
+    .join('')
+  const rows = Object.entries({
+    ...columns,
+    kills: '总击杀',
+    head: '爆头率',
+    assists: '场均助攻',
+    time: '平均时长',
+  })
+    .map(([key, name]) => {
+      function show(row) {
+        if (!row.count) return '—'
+        if (key === 'head') return number(row.head, 1) + '%'
+        if (key === 'time') return clock(row.time)
+        if (key === 'assists') return number(row.assists, 1)
+        return value(row, key)
+      }
+      return (
+        '<div class="versus"><b class="' +
+        (selected[key] > other[key] ? 'accent' : '') +
+        '">' +
+        show(selected) +
+        '</b><span>' +
+        name +
+        '</span><b class="' +
+        (other[key] > selected[key] ? 'blue' : '') +
+        '">' +
+        show(other) +
+        '</b></div>'
+      )
+    })
+    .join('')
+  return (
+    '<section class="card"><div class="heading versusTitle"><button id="swapPlayer">' +
+    face(member) +
+    escape(data.members[member]) +
+    '</button><small>VS</small><select id="opponent" aria-label="对比好友">' +
+    options +
+    '</select></div>' +
+    rows +
+    '</section>'
+  )
+}
+
+function history(rows) {
+  const items = rows
+    .slice(0, limit)
+    .map(({ match: m, player: p }) => {
+      const tdm = m.mode === 'tdm'
+      const rank = tdm ? (p.rank === 1 ? '胜利' : '失利') : '#' + p.rank
+      return (
+        '<button class="match ' +
+        (p.rank === 1 ? 'won' : '') +
+        '" data-match="' +
+        m.id +
+        '"><strong>' +
+        rank +
+        '</strong><span><b>' +
+        mapLabel(m) +
+        '</b><small>' +
+        label(m) +
+        '</small></span>' +
+        metrics([
+          ['击杀', p.kills],
+          ['伤害', p.damage],
+          [tdm ? '死亡' : '助攻', tdm ? (p.deaths ?? '—') : p.assists],
+          ['爆头', p.head],
+          ['时长', clock(p.time)],
+        ]) +
+        '<small>' +
+        timestamp(m.date) +
+        '</small>' +
+        icon('right') +
+        '</button>'
+      )
+    })
+    .join('')
+  const more = rows.length > limit ? '<button id="more">加载更多对局</button>' : ''
+  return (
+    '<section class="card history"><div class="heading">' +
+    title('list', tab === 'compare' ? '共同对局' : '对局记录') +
+    '<small>共 ' +
+    rows.length +
+    ' 场</small></div>' +
+    (items || empty) +
+    more +
+    '</section>'
+  )
+}
+
+function render() {
+  if (!data) return
+  tab = ['history', 'compare'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home'
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
+  $('modes').innerHTML = Object.entries(modes)
+    .map(([k, v]) => '<button aria-pressed="' + (filter === k) + '" data-type="' + k + '">' + v + '</button>')
+    .join('')
+  $('dates').hidden = $('period').value !== 'custom'
+  const matches = filterMatches(data.matches, {
+    type: filter,
+    map: $('map').value,
+    period: $('period').value,
+    start: $('start').value,
+    end: $('end').value,
+  })
+  board = data.members.map((_, i) => stats(matches, i))
+  selected = board[member]
+  $('name').textContent = data.members[member] || '添加好友'
+  $('face').className = 'avatar a' + (member % 4) + ' tone' + member
+  if (!selected) {
+    $('content').innerHTML = '<button id="first">添加第一位玩家</button>'
+    return
+  }
+  $('metrics').innerHTML = metrics([
+    ['对局数', selected.count],
+    ['胜场', selected.wins],
+    ['胜率', value(selected, 'win')],
+    ['K/D', value(selected, 'kd')],
+    ['场均伤害', value(selected, 'damage')],
+    ['总击杀', selected.kills],
+  ])
+  const common = selected.rows.filter((r) => r.match.players.some((p) => p.member === opponent))
+  const upper =
+    tab === 'history'
+      ? ''
+      : '<div class="layout">' + (tab === 'home' ? ranking() : compareView()) + radar() + '</div>'
+  $('content').innerHTML = upper + history(tab === 'compare' ? common : selected.rows)
+}
+
+function modal(name, html) {
+  $('inside').innerHTML =
+    '<div class="heading"><h2>' +
+    name +
+    '</h2><button id="close" aria-label="关闭">' +
+    icon('close') +
+    '</button></div>' +
+    html
+  $('modal').showModal()
+  $('modal').scrollTop = 0
+}
+
+function roster(edit) {
+  const members = data.members
+    .map(
+      (name, i) =>
+        '<div class="member"><button class="player" data-member="' +
+        i +
+        '">' +
+        face(i) +
+        escape(name) +
+        '</button>' +
+        (edit && i
+          ? '<button data-remove="' + i + '">移除</button>'
+          : member === i
+            ? '<span class="accent">当前</span>'
+            : '') +
+        '</div>',
+    )
+    .join('')
+  const form =
+    '<form id="add"><input id="admin" type="password" autocomplete="off" placeholder="管理口令" aria-label="管理口令" required><div><input id="nick" placeholder="Steam 游戏昵称" maxlength="24" required><button class="primary">添加好友</button></div><p id="error" role="alert"></p></form>'
+  modal(edit ? '管理好友' : '选择玩家', members + (edit ? form : ''))
+  if (edit)
+    $('add').onsubmit = (e) => {
+      e.preventDefault()
+      change('add', $('nick').value.trim())
+    }
+}
+
+async function change(action, name) {
+  if (!$('admin').reportValidity()) return
+  if (action === 'remove' && !confirm('确认从好友榜移除 ' + name + '？')) return
+  $('error').textContent = '正在更新小队…'
+  const current = data.members[member]
+  $('inside')
+    .querySelectorAll('button:not(#close)')
+    .forEach((b) => (b.disabled = true))
+  try {
+    const next = await request({ action, name }, $('admin').value.trim())
+    member = Math.max(0, next.members.indexOf(current))
+    load(next)
+    $('modal').close()
+    toast('好友名单已更新')
+  } catch (error) {
+    if ($('error')) $('error').textContent = error.message
+    $('inside')
+      .querySelectorAll('button')
+      .forEach((b) => (b.disabled = false))
+  }
+}
+
+async function detail(id) {
+  const { match: m, player: p } = selected.rows.find((row) => row.match.id === id)
+  const rows = [...m.players].sort((a, b) => a.rank - b.rank || b.kills - a.kills)
+  const tdm = m.mode === 'tdm'
+  const columns = ['排名', '玩家', '击杀', tdm ? '死亡' : '击倒', '伤害', '助攻', '爆头', '最远击杀']
+  const scores = rows
+    .map(
+      (x) =>
+        '<tr class="' +
+        (x.member === member ? 'selected' : '') +
+        '"><td>#' +
+        x.rank +
+        '</td><td>' +
+        escape(x.name) +
+        '</td><td>' +
+        x.kills +
+        '</td><td>' +
+        (tdm ? (x.deaths ?? '—') : x.knocks) +
+        '</td><td>' +
+        x.damage +
+        '</td><td>' +
+        x.assists +
+        '</td><td>' +
+        x.head +
+        '</td><td>' +
+        x.longest +
+        ' m</td></tr>',
+    )
+    .join('')
+  const heading =
+    '<p>' + label(m) + ' · ' + timestamp(m.date) + ' · ' + clock(m.duration) + ' · ' + m.size + ' 人</p>'
+  const grid = metrics([
+    ['存活', clock(p.time)],
+    ['救援', p.revives],
+    ['治疗', p.heals],
+    ['能量', p.boosts],
+    ['步行', p.walk + ' m'],
+    ['载具', p.ride + ' m'],
+  ])
+  modal(
+    mapLabel(m) + ' · ' + escape(p.name),
+    heading +
+      '<div class="scroll"><table><thead><tr>' +
+      columns.map((c) => '<th>' + c + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      scores +
+      '</tbody></table></div><div class="metrics">' +
+      grid +
+      '</div><h3>淘汰时间线</h3><div id="log">正在读取事件…</div>',
+  )
+  const log = $('log')
+  try {
+    const timeline = await request(null, null, '?match=' + encodeURIComponent(id))
+    const lines = (self) =>
+      timeline
+        .filter((e) => !self || [e.from, e.to].includes(p.name))
+        .map(
+          (e) =>
+            '<div class="event"><time>' +
+            clock(e.at) +
+            '</time><span class="' +
+            (e.from === p.name ? 'accent' : '') +
+            '">' +
+            escape(e.from) +
+            '</span> → <span class="' +
+            (e.to === p.name ? 'blue' : '') +
+            '">' +
+            escape(e.to) +
+            '</span><small>' +
+            escape(e.weapon) +
+            (e.head ? ' · 爆头' : '') +
+            ' · ' +
+            e.meters +
+            ' m</small></div>',
+        )
+        .join('') || '没有相关淘汰事件'
+    log.innerHTML = '<label><input type="checkbox" checked> 只看该玩家</label><div>' + lines(true) + '</div>'
+    log.querySelector('input').onchange = (e) => (log.lastElementChild.innerHTML = lines(e.target.checked))
+  } catch {
+    log.textContent = '该场的详细事件暂时无法读取。'
+  }
+}
+
+async function refresh(manual) {
+  $('sync').disabled = true
+  try {
+    const next = await request(manual ? { action: 'sync' } : null)
+    if (manual) toast(next.updated === data?.updated ? '已是最近同步的记录' : '战绩已同步')
+    load(next)
+  } catch (error) {
+    if (!data) $('status').textContent = '读取失败，请点击同步战绩重试。'
+    toast(error.message)
+  } finally {
+    $('sync').disabled = false
+  }
+}
+document.addEventListener('click', (e) => {
+  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],button')
+  if (!item) return
+  const target = item.closest('[data-member]') || item
+  const d = target.dataset
+  if (item.id === 'sync') return refresh(true)
+  if (item.id === 'close') return $('modal').close()
+  if (!data) return
+  if (item.id === 'manage' || item.id === 'first') return roster(true)
+  if (item.id === 'pick' || item.id === 'swapPlayer') return roster(!data.members.length)
+  if (item.id === 'help')
+    return modal(
+      '指标说明',
+      '<p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
+    )
+  if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
+  if (d.match) return detail(d.match)
+  if (d.member !== undefined) {
+    const next = Number(d.member)
+    if (opponent === next) opponent = member
+    member = next
+    $('modal').close()
+    limit = 10
+  } else if (d.type !== undefined) {
+    filter = d.type
+    limit = 10
+  } else if (d.sort) sort = d.sort
+  else if (item.id === 'more') limit += 20
+  else return
+  render()
+})
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'opponent') opponent = Number(e.target.value)
+  else if (!['map', 'start', 'end', 'period'].includes(e.target.id)) return
+  if ($('start').value > $('end').value) {
+    if (e.target.id === 'end') $('start').value = $('end').value
+    else $('end').value = $('start').value
+  }
+  limit = 10
+  render()
+})
+$('start').value = localDate(Date.now() - 6 * 86400000)
+$('end').value = localDate(Date.now())
+window.addEventListener('hashchange', () => {
+  limit = 10
+  render()
+  window.scrollTo(0, 0)
+})
+refresh(false)

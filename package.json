@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "@vercel/blob": "3.0.1"
+  },
+  "type": "module",
+  "name": "pubg-squad-stats",
+  "scripts": {
+    "test": "node --test",
+    "start": "node local.js"
+  }
+}
