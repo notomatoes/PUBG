@@ -1,7 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
-import { archiveTimelines, load, save, replay, fillDeaths, saveTimelines } from '../lib/store.js'
+import { load, save, replay, fillDeaths, saveTimelines } from '../lib/store.js'
+
+const AUTO_SYNC_INTERVAL = 10 * 60 * 1000
+const MANUAL_COOLDOWN = 15 * 1000
+let checkedAt = 0
 
 function authorized(header, secret) {
   if (!secret || !header) return false
@@ -38,11 +42,8 @@ export default async function handler(req, res) {
   const deadline = Date.now() + 85000
   res.setHeader('Cache-Control', 'no-store')
   try {
-    const cron = authorized(req.headers.authorization, process.env.CRON_SECRET)
     if (!['GET', 'POST'].includes(req.method)) throw new ApiError(405, '请求方式错误')
-    const params = new URL(req.url, 'http://local').searchParams
-    const id = params.get('match')
-    const sweep = cron && params.get('sweep') === '1'
+    const id = new URL(req.url, 'http://local').searchParams.get('match')
     if (process.env.VERCEL_ENV === 'preview') {
       if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
       return await preview(res, id)
@@ -53,12 +54,15 @@ export default async function handler(req, res) {
       if (!match) throw new ApiError(404, '没有找到这场对局')
       return res.json(memberEvents(await replay(match), matchRoster(match, state.members)))
     }
-    if (req.method === 'POST' || cron) {
-      const { action, name } = cron ? { action: 'sync' } : req.body || {}
+    if (req.method === 'POST') {
+      const { action, name, auto } = req.body || {}
       let added
       if (action === 'sync') {
-        if (!cron && state.updated > Date.now() - (state.pending || state.pendingLogs ? 30000 : 300000))
-          return res.json(view(state))
+        const hasPending = Boolean(state.pending || state.pendingLogs)
+        const cooldown = hasPending ? 30000 : auto ? AUTO_SYNC_INTERVAL : MANUAL_COOLDOWN
+        const lastCheck = Math.max(state.updated || 0, checkedAt)
+        if (lastCheck > Date.now() - cooldown) return res.json(view(state))
+        checkedAt = Date.now()
       } else {
         if (!authorized(req.headers.authorization, process.env.SQUAD_ADMIN))
           throw new ApiError(403, '管理口令不正确')
@@ -76,35 +80,14 @@ export default async function handler(req, res) {
           )
         } else throw new ApiError(400, '未知操作')
       }
-      let saved = false
-      let addedMatches = []
-      let filledIds = new Set()
       if (action === 'remove') {
         await save(state, etag)
-        saved = true
       } else {
-        const result = await sync(state, added, cron ? 400 : 120)
-        addedMatches = result.addedMatches
+        const result = await sync(state, added, 120)
         const deaths = await fillDeaths(state, deadline)
-        filledIds = deaths.filledIds
-        if (result.changed || deaths.changed) {
-          await save(state, etag)
-          saved = true
-        }
-      }
-      if (cron) {
-        if (sweep) await archiveTimelines(state.matches, deadline)
-        else {
-          const unarchived = addedMatches.filter((m) => !filledIds.has(m.id))
-          if (unarchived.length) await saveTimelines(unarchived, deadline)
-        }
-        return res.json({
-          matches: state.matches.length,
-          added: addedMatches.length,
-          saved,
-          pending: state.pending,
-          pendingLogs: state.pendingLogs,
-        })
+        if (result.changed || deaths.changed) await save(state, etag)
+        const unarchived = result.addedMatches.filter((m) => !deaths.filledIds.has(m.id))
+        if (unarchived.length) await saveTimelines(unarchived, deadline)
       }
     }
     return res.json(view(state))

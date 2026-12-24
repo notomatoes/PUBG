@@ -60,7 +60,7 @@
 ```text
 .
 ├── api/
-│   └── sync.js          # Vercel Serverless 接口（读写、同步、定时归档、预览代理）
+│   └── sync.js          # Vercel Serverless 接口（读写、按需同步、预览代理）
 ├── lib/
 │   ├── pubg.js          # PUBG Steam API 请求与对局解析
 │   ├── replay.js        # Telemetry 事件提取与 TDM 死亡统计
@@ -88,7 +88,6 @@
 | --- | --- |
 | `PUBG_API_KEY` | [PUBG Developer Portal](https://developer.pubg.com/) 申请的 API Key |
 | `SQUAD_ADMIN` | 管理好友名单（添加 / 移除）的口令 |
-| `CRON_SECRET` | Vercel Cron 调用 `/api/sync` 时的鉴权密钥 |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob 私有存储读写令牌（存储 `squad-v1.gz` 与 `events/*.gz`） |
 | `VERCEL_ENV` | 设为 `preview` 时启用只读预览模式 |
 
@@ -100,15 +99,14 @@ npm test      # 运行单元测试（node --test）
 npm start     # 启动本地服务：http://127.0.0.1:4271
 ```
 
-### Vercel 部署与自动同步
+### Vercel 部署与自动刷新
 
-仓库自带 `vercel.json` 与 `.github/workflows/sync.yml`：
+无需配置任何定时任务或额外 Secret，部署 `vercel.json` 即可：
 
 - 静态资源输出目录：`web`
 - 函数区域：`hnd1`（东京）
-- **按需写入**：仅在有新对局、成员改名、赛季变更或补齐 TDM 死亡数时才写入 Vercel Blob，无新数据时跳过 `put` 与 `list`，控制 Hobby 免费额度消耗
-- **高频同步（GitHub Actions）**：北京时间每日 `12:00–02:50` 每 10 分钟请求 `/api/sync`（仅归档新对局事件，不扫描 `list`）；需在 GitHub 仓库 `Settings → Secrets and variables → Actions` 配置与 Vercel 相同的 `CRON_SECRET`
-- **每日兜底（Vercel Cron）**：`0 20 * * *`（北京时间每日 `04:00`）请求 `/api/sync?sweep=1`，补齐近 14 天可能遗漏的 Telemetry 归档
+- **打开即刷 + 停留每 10 分钟自动刷新**：访问页面时先秒开缓存数据，若距上次更新超过 10 分钟则在后台静默同步；停留在页面或切回标签页时同样每 10 分钟检查一次。
+- **按需写入**：仅在有新对局、成员改名、赛季变更或补齐 TDM 死亡数时才写入 Vercel Blob，无新数据时不消耗写入额度；手动点击「同步战绩」可随时强制检查（15 秒防抖）。
 - 响应头已配置 `Content-Security-Policy`、`X-Content-Type-Options` 与 `Referrer-Policy`
 
 ---

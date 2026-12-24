@@ -2,7 +2,6 @@
   "outputDirectory": "web",
   "regions": ["hnd1"],
   "functions": { "api/*.js": { "maxDuration": 120 } },
-  "crons": [{ "path": "/api/sync?sweep=1", "schedule": "0 20 * * *" }],
   "headers": [
     {
       "source": "/(.*)",

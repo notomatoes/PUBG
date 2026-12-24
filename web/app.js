@@ -45,6 +45,9 @@ const title = (key, label) => '<h2>' + icon(key) + label + '</h2>'
 const label = (m) => escape((types[m.type] || m.type) + ' · ' + modeName(m.mode))
 const mapLabel = (m) => escape(maps[m.map] || m.map.replace('_Main', ''))
 let data, board, selected, chartOther, timer
+let lastCheck = 0
+let syncing = false
+const AUTO_SYNC_MS = 10 * 60 * 1000
 let member = 0,
   opponent = 1,
   sort = 'damage',
@@ -703,18 +706,36 @@ async function detail(id) {
   }
 }
 
-async function refresh(manual) {
+async function refresh(mode = 'load') {
+  const manual = mode === 'manual'
+  const auto = mode === 'auto'
+  if (syncing && mode !== 'load') return
+  if (auto && (!data || data.readOnly || document.hidden)) return
+  if (mode !== 'load') syncing = true
   $('sync').disabled = true
   try {
-    const next = await request(manual ? { action: 'sync' } : null)
-    if (manual) toast(next.updated === data?.updated ? '已是最近同步的记录' : '战绩已同步')
+    const body = mode === 'load' ? null : auto ? { action: 'sync', auto: true } : { action: 'sync' }
+    const next = await request(body)
+    const changed = next.updated !== data?.updated
+    if (mode !== 'load') lastCheck = Date.now()
+    if (manual) toast(changed ? '战绩已同步' : '已是最近同步的记录')
+    else if (auto && changed) toast('已同步最新战绩')
     load(next)
   } catch (error) {
-    if (!data) $('status').textContent = '读取失败，请点击同步战绩重试。'
-    toast(error.message)
+    if (mode === 'load' && !data) $('status').textContent = '读取失败，请点击同步战绩重试。'
+    if (auto) {
+      lastCheck = Date.now()
+      console.warn('Auto sync skipped', error.message)
+    } else toast(error.message)
   } finally {
+    if (mode !== 'load') syncing = false
     $('sync').disabled = false
   }
+}
+
+function maybeAutoSync() {
+  if (!data || data.readOnly || syncing || document.hidden) return
+  if (Date.now() - Math.max(lastCheck, data.updated || 0) >= AUTO_SYNC_MS) refresh('auto')
 }
 function closeDates() {
   $('dates').open = false
@@ -729,7 +750,7 @@ document.addEventListener('click', (e) => {
   if (!item) return
   const target = item.closest('[data-member]') || item
   const d = target.dataset
-  if (item.id === 'sync') return refresh(true)
+  if (item.id === 'sync') return refresh('manual')
   if (item.id === 'close') return $('modal').close()
   if (item.id === 'date-done') return closeDates()
   if (!data) return
@@ -779,4 +800,8 @@ window.addEventListener('hashchange', () => {
   render()
   window.scrollTo(0, 0)
 })
-refresh(false)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) maybeAutoSync()
+})
+setInterval(maybeAutoSync, 60 * 1000)
+refresh('load').then(maybeAutoSync)
