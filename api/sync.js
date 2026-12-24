@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
-import { load, save, replay, fillDeaths } from '../lib/store.js'
+import { archiveTimelines, load, save, replay, fillDeaths } from '../lib/store.js'
 
 function authorized(header, secret) {
   if (!secret || !header) return false
@@ -79,7 +79,10 @@ export default async function handler(req, res) {
       }
       await save(state, etag)
     }
-    if (cron) return res.json({ matches: state.matches.length, pending: state.pending })
+    if (cron) {
+      await archiveTimelines(state.matches, deadline)
+      return res.json({ matches: state.matches.length, pending: state.pending })
+    }
     return res.json(view(state))
   } catch (error) {
     if (error instanceof ApiError) return res.status(error.status).json({ error: error.message })

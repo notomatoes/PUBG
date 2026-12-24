@@ -35,25 +35,51 @@ export function localDate(time) {
   return new Date(new Date(time).getTime() + 8 * 3600000).toISOString().slice(0, 10)
 }
 
+export function dateRange({ period, start, end }, now = Date.now()) {
+  const today = localDate(now)
+  if (period === 'day' || period === 'custom') {
+    const from = start || end || today
+    const to = period === 'day' ? from : end || from
+    return from > to ? [to, from] : [from, to]
+  }
+  if (period === 'all') return ['', today]
+  if (period === 'today') return [today, today]
+  if (period === 'yesterday') {
+    const yesterday = localDate(now - 86400000)
+    return [yesterday, yesterday]
+  }
+  return [localDate(now - (period === '14' ? 13 : 6) * 86400000), today]
+}
+
 export function filterMatches(matches, filters, now = Date.now()) {
-  const { map, type, period, start, end } = filters
-  const yesterday = localDate(now - 86400000)
-  let from = ''
-  let to = localDate(now)
-  if (period === 'custom') {
-    from = start
-    to = end
-  } else if (period === 'yesterday') {
-    from = yesterday
-    to = yesterday
-  } else if (period === 'today') from = to
-  else if (period !== 'all') from = localDate(now - (Number(period) - 1) * 86400000)
+  const { map, type } = filters
+  const [from, to] = dateRange(filters, now)
   return matches.filter((m) => {
     const day = localDate(m.date)
     const inMode =
       type === 'battle' ? m.type === 'official' || m.type === 'competitive' : !type || m.type === type
     return inMode && (!map || m.map === map) && day >= from && day <= to
   })
+}
+
+export function filterEvents(timeline, names) {
+  if (!names.size) return timeline
+  return timeline.filter((event) => names.has(event.from) || names.has(event.to))
+}
+
+export function combatStats(timeline, name) {
+  const totals = { knocks: 0, knocked: 0, kills: 0, deaths: 0, revives: 0, rescued: 0 }
+  for (const event of timeline) {
+    const kind = event.kind ?? 'kill'
+    if (kind === 'revive') {
+      if (event.from === name) totals.revives++
+      if (event.to === name) totals.rescued++
+    } else if (kind === 'kill' || kind === 'knock') {
+      if (event.from === name && event.to !== name) totals[kind === 'knock' ? 'knocks' : 'kills']++
+      if (event.to === name) totals[kind === 'knock' ? 'knocked' : 'deaths']++
+    }
+  }
+  return totals
 }
 
 export function playerRows(matches, member) {

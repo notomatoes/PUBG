@@ -37,21 +37,26 @@
     <main class="wrap">
       <div class="filters">
         <div id="modes"></div>
-        <div class="selects">
-          <select id="map" aria-label="地图"></select>
-          <select id="period" aria-label="日期范围">
-            <option value="7">近 7 天</option>
-            <option value="yesterday">昨天</option>
-            <option value="today">今天</option>
-            <option value="14">近 14 天</option>
-            <option value="all">全部时间</option>
-            <option value="custom">自选日期</option>
-          </select>
-        </div>
+        <select id="map" aria-label="地图"></select>
       </div>
-      <div id="dates" hidden>
-        <input type="date" id="start" aria-label="开始日期" /> 至
-        <input type="date" id="end" aria-label="结束日期" />
+      <div id="dates" role="group" aria-label="对局日期（北京时间）">
+        <div id="period">
+          <button data-period="today">今天</button>
+          <button data-period="yesterday">昨天</button>
+          <button data-period="7">近 7 天</button>
+          <button data-period="14">近 14 天</button>
+          <button data-period="all">全部时间</button>
+        </div>
+        <div class="date-range">
+          <select id="range" aria-label="日期选择方式">
+            <option value="custom">区间</option>
+            <option value="day">单日</option>
+          </select>
+          <input type="date" id="start" aria-label="开始日期" />
+          <span id="until">至</span>
+          <input type="date" id="end" aria-label="结束日期" />
+        </div>
+        <small id="archive"></small>
       </div>
       <div id="status" role="status">正在读取小队战绩…</div>
       <div id="content"></div>

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterMatches, playerRows, stats } from '../web/stats.js'
+import { combatStats, dateRange, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
 import { parseMatch } from '../lib/pubg.js'
-import { summarize } from '../lib/replay.js'
+import { summarize, countDeaths } from '../lib/replay.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -70,7 +70,7 @@ test('battle stats count only standard and ranked matches, even with missing arc
   assert.equal(playerRows(scoped(''), 0).length, rows.length)
 })
 
-test('keep both tracked teams and prioritize custom flag', () => {
+test('keep the whole custom room but only tracked teams in matchmaking', () => {
   const included = ['a', 'b', 'c'].flatMap((id, i) => [
     { type: 'participant', id, attributes: { stats: { playerId: id } } },
     {
@@ -86,6 +86,14 @@ test('keep both tracked teams and prioritize custom flag', () => {
   assert.equal(result.type, 'custom')
   assert.deepEqual(
     result.players.map((p) => p.id),
+    ['a', 'b', 'c'],
+  )
+  const regular = parseMatch(
+    { data: { attributes: { matchType: 'official' } }, included },
+    new Set(['a', 'b']),
+  )
+  assert.deepEqual(
+    regular.players.map((p) => p.id),
     ['a', 'b'],
   )
 })
@@ -102,6 +110,71 @@ test('telemetry uses match start and converts centimeters to meters', () => {
     },
   ]
   assert.deepEqual(summarize(events, { players: [{ id: 'player' }] }), [
-    { at: 11, from: 'a', to: 'b', weapon: 'AUG', meters: 25, head: true },
+    { kind: 'kill', at: 11, from: 'a', to: 'b', weapon: 'AUG', meters: 25, head: true },
   ])
+})
+
+test('single days and custom ranges use inclusive Beijing dates across year boundaries', () => {
+  const nextYear = Date.parse('2026-12-31T16:00:00Z')
+  assert.deepEqual(dateRange({ period: '7' }, nextYear), ['2026-12-26', '2027-01-01'])
+  assert.deepEqual(dateRange({ period: '14' }, nextYear), ['2026-12-19', '2027-01-01'])
+  const after = { ...match, date: '2026-12-31T16:00:00Z' }
+  const rows = [match, after]
+  assert.deepEqual(filterMatches(rows, { period: 'day', start: '2027-01-01' }, nextYear), [after])
+  assert.deepEqual(
+    filterMatches(rows, { period: 'custom', start: '2027-01-01', end: '2026-12-23' }, nextYear),
+    rows,
+  )
+  assert.deepEqual(filterMatches(rows, { period: 'custom', start: '', end: '2026-12-23' }, nextYear), [match])
+  assert.deepEqual(filterMatches(rows, { period: 'day', start: '2026-12-25' }, nextYear), [])
+})
+
+test('all friends, individual perspectives, shared rescues and legacy kills', () => {
+  const ally = { accountId: 'a', name: 'Alpha' }
+  const teammate = { accountId: 'b', name: 'Bravo' }
+  const enemy = { accountId: 'c', name: 'Charlie' }
+  const events = [
+    {
+      _T: 'LogPlayerMakeGroggy',
+      attacker: enemy,
+      victim: ally,
+      damageCauserName: 'WeapAUG_C',
+      distance: 1200,
+    },
+    { _T: 'LogPlayerRevive', reviver: teammate, victim: ally },
+    { _T: 'LogPlayerMakeGroggy', attacker: ally, victim: enemy },
+    { _T: 'LogPlayerKillV2', killer: teammate, victim: enemy, assists_AccountId: ['a'] },
+    { _T: 'LogPlayerTakeDamage', attacker: enemy, victim: teammate, damage: 35 },
+    { _T: 'LogHeal', character: teammate, healAmount: 12 },
+    { _T: 'LogPlayerAttack', attacker: enemy },
+    { _T: 'LogPlayerRevive', reviver: enemy, victim: enemy },
+  ].map((event) => ({ ...event, _D: match.date }))
+  const log = summarize(events, {
+    date: match.date,
+    players: [
+      { id: 'a', name: 'Alpha' },
+      { id: 'b', name: 'Bravo' },
+    ],
+  })
+  assert.deepEqual(
+    log.map((e) => e.kind),
+    ['knock', 'revive', 'knock', 'kill'],
+  )
+  assert.equal(log[0].meters, 12)
+  assert.deepEqual(filterEvents(log, new Set()), log)
+  assert.deepEqual(filterEvents(log, new Set(['Alpha', 'Bravo'])), log)
+  assert.deepEqual(filterEvents(log, new Set(['Alpha'])), log.slice(0, 3))
+  assert.deepEqual(combatStats(log, 'Alpha'), {
+    knocks: 1,
+    knocked: 1,
+    kills: 0,
+    deaths: 0,
+    revives: 0,
+    rescued: 1,
+  })
+  assert.equal(combatStats(log, 'Bravo').revives, 1)
+  assert.equal(combatStats(log, 'Bravo').kills, 1)
+  assert.equal(countDeaths(log, 'Alpha'), 0)
+  assert.equal(countDeaths(log, 'Charlie'), 1)
+  assert.equal(countDeaths([{ from: 'Alpha', to: 'Bravo' }], 'Bravo'), 1)
 })

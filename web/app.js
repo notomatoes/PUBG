@@ -1,4 +1,15 @@
-import { types, maps, modeName, stats, playerRows, localDate, filterMatches } from './stats.js'
+import {
+  types,
+  maps,
+  modeName,
+  stats,
+  playerRows,
+  localDate,
+  dateRange,
+  filterMatches,
+  filterEvents,
+  combatStats,
+} from './stats.js'
 
 const $ = (id) => document.getElementById(id)
 const paths = {
@@ -39,6 +50,7 @@ let member = 0,
   limit = 10,
   filter = ''
 let tab = 'home'
+let period = '7'
 const modes = {
   battle: '匹配＋排位',
   official: '标准匹配',
@@ -76,12 +88,30 @@ function restoreFilters() {
   opponent = data.members.indexOf(params.get('vs'))
   if (opponent < 0) opponent = member === 0 ? 1 : 0
   filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
-  for (const id of ['period', 'map', 'start', 'end']) {
-    const field = $(id)
-    const initial = field.value
-    if (params.has(id)) field.value = params.get(id)
-    if (!field.value) field.value = initial
-  }
+  $('map').value = params.get('map') || ''
+  const key = params.get('period')
+  period = ['today', 'yesterday', '7', '14', 'all', 'day', 'custom'].includes(key) ? key : '7'
+  $('start').value = params.get('start') || ''
+  $('end').value = params.get('end') || ''
+}
+
+function renderDates(now) {
+  const [from, to] = dateRange({ period, start: $('start').value, end: $('end').value }, now)
+  const first = data.matches.at(-1)
+  const last = data.matches[0]
+  const earliest = first ? localDate(first.date) : ''
+  $('archive').textContent = last
+    ? '小队存档 · ' + earliest + ' 至 ' + localDate(last.date) + '（北京时间）'
+    : ''
+  $('period')
+    .querySelectorAll('button')
+    .forEach((button) => button.setAttribute('aria-pressed', button.dataset.period === period))
+  $('range').value = period === 'day' ? 'day' : 'custom'
+  $('start').max = $('end').max = localDate(now)
+  $('start').value = from || earliest || to
+  $('end').value = period === 'all' && last ? localDate(last.date) : to
+  $('start').setAttribute('aria-label', period === 'day' ? '对局日期' : '开始日期')
+  $('until').hidden = $('end').hidden = period === 'day'
 }
 
 function updateLink() {
@@ -91,10 +121,10 @@ function updateLink() {
   if (tab === 'compare' && data.members[opponent]) params.set('vs', data.members[opponent])
   if (filter) params.set('mode', filter)
   if ($('map').value) params.set('map', $('map').value)
-  if ($('period').value !== '7') params.set('period', $('period').value)
-  if ($('period').value === 'custom') {
+  if (period !== '7') params.set('period', period)
+  if (period === 'custom' || period === 'day') {
     params.set('start', $('start').value)
-    params.set('end', $('end').value)
+    if (period === 'custom') params.set('end', $('end').value)
   }
   url.search = params.toString()
   if (url.href !== location.href) window.history.replaceState(null, '', url)
@@ -381,6 +411,8 @@ function history(rows) {
 function render() {
   if (!data) return
   tab = ['history', 'compare'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home'
+  const now = Date.now()
+  renderDates(now)
   updateLink()
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
   const isHistory = tab === 'history'
@@ -388,14 +420,17 @@ function render() {
   $('modes').innerHTML = Object.entries(isHistory ? historyModes : modes)
     .map(([k, v]) => '<button aria-pressed="' + (scope === k) + '" data-type="' + k + '">' + v + '</button>')
     .join('')
-  $('dates').hidden = $('period').value !== 'custom'
-  const matches = filterMatches(data.matches, {
-    type: scope,
-    map: $('map').value,
-    period: $('period').value,
-    start: $('start').value,
-    end: $('end').value,
-  })
+  const matches = filterMatches(
+    data.matches,
+    {
+      type: scope,
+      map: $('map').value,
+      period,
+      start: $('start').value,
+      end: $('end').value,
+    },
+    now,
+  )
   $('name').textContent = data.members[member] || '添加好友'
   $('face').className = 'avatar a' + (member % 4) + ' tone' + member
   if (!data.members.length) {
@@ -489,6 +524,106 @@ async function change(action, name) {
   }
 }
 
+const eventLabels = { knock: '击倒', kill: '淘汰', revive: '扶起' }
+
+function eventLine(event, highlighted) {
+  const kind = event.kind ?? 'kill'
+  const actor = (name) =>
+    '<span class="' + (highlighted.has(name) ? 'accent' : '') + '">' + escape(name) + '</span>'
+  const detail =
+    kind === 'revive'
+      ? ''
+      : [event.weapon, event.head && '爆头', event.meters + ' m'].filter(Boolean).join(' · ')
+  return (
+    '<div class="event"><time>' +
+    clock(event.at) +
+    '</time>' +
+    actor(event.from) +
+    '<b data-kind="' +
+    escape(kind) +
+    '">' +
+    eventLabels[kind] +
+    '</b>' +
+    actor(event.to) +
+    '<small>' +
+    escape(detail) +
+    '</small></div>'
+  )
+}
+
+function renderTimeline(log, timeline, match, player) {
+  const friends = match.players.filter((p) => p.member != null).sort((a, b) => a.member - b.member)
+  const names = new Set()
+  const buttons = friends
+    .map((p, i) => '<button data-friend="' + i + '">' + escape(p.name) + '</button>')
+    .join('')
+  log.innerHTML =
+    '<h3>关键事件</h3>' +
+    '<div class="friend-tabs" role="group" aria-label="筛选本局好友，可多选">' +
+    '<button data-friend="all">全部</button>' +
+    buttons +
+    '</div>' +
+    '<div class="combat-summary" aria-live="polite"></div><div class="events"></div>'
+  const tabs = log.querySelector('.friend-tabs')
+  const list = log.querySelector('.events')
+  const legacy = timeline.some((event) => !event.kind)
+  const hasKnocks =
+    timeline.some((event) => event.kind === 'knock' || event.kind === 'revive') ||
+    (!legacy && /squad|duo|ibr/.test(match.mode))
+
+  function summary(name) {
+    const stats = combatStats(timeline, name)
+    const counts = hasKnocks
+      ? [
+          '击倒 ' + stats.knocks,
+          '淘汰 ' + stats.kills,
+          '扶人 ' + stats.revives,
+          '被击倒 ' + stats.knocked,
+          '被淘汰 ' + stats.deaths,
+          '被扶 ' + stats.rescued,
+        ]
+      : ['淘汰 ' + stats.kills, '被淘汰 ' + stats.deaths]
+    return (
+      '<div><b>' +
+      escape(name) +
+      '</b>' +
+      counts.map((value) => '<span>' + value + '</span>').join('') +
+      '</div>'
+    )
+  }
+
+  function draw() {
+    const events = filterEvents(timeline, names)
+    for (const button of tabs.children) {
+      const index = button.dataset.friend
+      const active = index === 'all' ? !names.size : names.has(friends[index].name)
+      button.setAttribute('aria-pressed', active)
+    }
+    log.querySelector('.combat-summary').innerHTML =
+      [...names].map(summary).join('') +
+      '<small>共 ' +
+      events.length +
+      ' 条事件 · 好友可多选' +
+      (legacy ? ' · 该场仅存有淘汰记录' : '') +
+      '</small>'
+    const highlighted = names.size ? names : new Set([player.name])
+    list.innerHTML =
+      events.map((event) => eventLine(event, highlighted)).join('') || '<p>没有符合条件的事件</p>'
+  }
+  tabs.addEventListener('click', (event) => {
+    const index = event.target.closest('button')?.dataset.friend
+    if (index == null) return
+    if (index === 'all') names.clear()
+    else {
+      const name = friends[index].name
+      if (names.has(name)) names.delete(name)
+      else names.add(name)
+    }
+    draw()
+  })
+  draw()
+}
+
 async function detail(id) {
   const m = data.matches.find((match) => match.id === id)
   const p = m.players.find((player) => player.member === member)
@@ -538,36 +673,12 @@ async function detail(id) {
       scores +
       '</tbody></table></div><div class="metrics">' +
       grid +
-      '</div><h3>淘汰时间线</h3><div id="log">正在读取事件…</div>',
+      '</div><div id="log">正在读取事件…</div>',
   )
   const log = $('log')
   try {
     const timeline = await request(null, null, '?match=' + encodeURIComponent(id))
-    const lines = (self) =>
-      timeline
-        .filter((e) => !self || [e.from, e.to].includes(p.name))
-        .map(
-          (e) =>
-            '<div class="event"><time>' +
-            clock(e.at) +
-            '</time><span class="' +
-            (e.from === p.name ? 'accent' : '') +
-            '">' +
-            escape(e.from) +
-            '</span> → <span class="' +
-            (e.to === p.name ? 'blue' : '') +
-            '">' +
-            escape(e.to) +
-            '</span><small>' +
-            escape(e.weapon) +
-            (e.head ? ' · 爆头' : '') +
-            ' · ' +
-            e.meters +
-            ' m</small></div>',
-        )
-        .join('') || '没有相关淘汰事件'
-    log.innerHTML = '<label><input type="checkbox" checked> 只看该玩家</label><div>' + lines(true) + '</div>'
-    log.querySelector('input').onchange = (e) => (log.lastElementChild.innerHTML = lines(e.target.checked))
+    renderTimeline(log, timeline, m, p)
   } catch {
     log.textContent = '该场的详细事件暂时无法读取。'
   }
@@ -609,6 +720,9 @@ document.addEventListener('click', (e) => {
     member = next
     $('modal').close()
     limit = 10
+  } else if (d.period) {
+    period = d.period
+    limit = 10
   } else if (d.type !== undefined) {
     filter = d.type
     limit = 10
@@ -619,16 +733,17 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'opponent') opponent = Number(e.target.value)
-  else if (!['map', 'start', 'end', 'period'].includes(e.target.id)) return
-  if ($('start').value > $('end').value) {
-    if (e.target.id === 'end') $('start').value = $('end').value
-    else $('end').value = $('start').value
-  }
+  else if (['range', 'start', 'end'].includes(e.target.id)) {
+    period = $('range').value
+    if (e.target.id === 'range' && period === 'day') $('start').value = $('end').value
+    if ($('start').value > $('end').value) {
+      if (e.target.id === 'end') $('start').value = $('end').value
+      else $('end').value = $('start').value
+    }
+  } else if (e.target.id !== 'map') return
   limit = 10
   render()
 })
-$('start').value = localDate(Date.now() - 6 * 86400000)
-$('end').value = localDate(Date.now())
 window.addEventListener('hashchange', () => {
   if (data) restoreFilters()
   limit = 10
