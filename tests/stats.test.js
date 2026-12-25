@@ -466,3 +466,90 @@ test('fetchSteamStatuses batches requests and returns mapped statuses', async ()
     globalThis.fetch = originalFetch
   }
 })
+
+test('permanent aliases merge alt accounts across matches, events, and sync', async () => {
+  const friend = { id: 'main', name: 'zzlovezxm', aliases: [{ id: 'alt', name: 'zzslovezxm1026' }] }
+  const session = { ...match, id: 'm-alt', players: [{ id: 'alt', name: 'zzslovezxm1026', kills: 4, damage: 320 }] }
+  const both = {
+    ...match,
+    id: 'm-both',
+    players: [
+      { id: 'main', name: 'zzlovezxm', kills: 2 },
+      { id: 'alt', name: 'zzslovezxm1026', kills: 1 },
+    ],
+  }
+  const rosterAlt = matchRoster(session, [friend])
+  assert.equal(rosterAlt[0].member, 0)
+  assert.equal(rosterAlt[0].name, 'zzlovezxm')
+  assert.equal(rosterAlt[0].playedAs, 'zzslovezxm1026')
+  const rosterBoth = matchRoster(both, [friend])
+  assert.deepEqual(
+    rosterBoth.map((p) => p.member),
+    [0, undefined],
+  )
+  const linked = memberEvents([{ kind: 'kill', from: 'zzslovezxm1026', to: 'Enemy' }], rosterAlt)
+  assert.equal(linked[0].from, 'zzlovezxm')
+
+  const originalFetch = globalThis.fetch
+  const state = {
+    members: [{ id: 'main', name: 'zzlovezxm', aliases: [{ id: 'alt', name: 'old-alt' }] }],
+    season: { id: 'season-1', at: Date.now() },
+    pending: 0,
+    updated: 1,
+    matches: [],
+  }
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes('players?filter[playerIds]=')) {
+      return Response.json({
+        data: [
+          { id: 'main', attributes: { name: 'zzlovezxm' }, relationships: { matches: { data: [] } } },
+          {
+            id: 'alt',
+            attributes: { name: 'zzslovezxm1026' },
+            relationships: { matches: { data: [{ id: 'm-new' }] } },
+          },
+        ],
+      })
+    }
+    if (href.endsWith('/matches/m-new')) {
+      return Response.json({
+        data: {
+          id: 'm-new',
+          attributes: {
+            createdAt: '2026-12-25T10:00:00Z',
+            duration: 900,
+            mapName: 'Baltic_Main',
+            gameMode: 'squad',
+            matchType: 'official',
+            isCustomMatch: false,
+          },
+        },
+        included: [
+          {
+            type: 'participant',
+            id: 'pt1',
+            attributes: {
+              stats: { playerId: 'alt', name: 'zzslovezxm1026', kills: 5, damageDealt: 510, timeSurvived: 900 },
+            },
+          },
+          {
+            type: 'roster',
+            attributes: { stats: { rank: 2, teamId: 1 } },
+            relationships: { participants: { data: [{ id: 'pt1' }] } },
+          },
+        ],
+      })
+    }
+    throw new Error('Unexpected fetch: ' + href)
+  }
+  try {
+    const result = await sync(state, undefined, 10)
+    assert.equal(result.changed, true)
+    assert.equal(state.members[0].aliases[0].name, 'zzslovezxm1026')
+    assert.equal(state.matches.length, 1)
+    assert.equal(matchRoster(state.matches[0], state.members)[0].member, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

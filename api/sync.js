@@ -69,7 +69,7 @@ export default async function handler(req, res) {
       return res.json({ presence: memberPresence(state.members, statusMap) })
     }
     if (req.method === 'POST') {
-      const { action, name, auto, steamId } = req.body || {}
+      const { action, name, auto, steamId, aliasName } = req.body || {}
       let added
       if (action === 'sync') {
         const hasPending = Boolean(state.pending || state.pendingLogs)
@@ -98,6 +98,29 @@ export default async function handler(req, res) {
           const normalized = await normalizeSteamId(steamId)
           if (normalized) target.steamId = normalized
           else delete target.steamId
+        } else if (action === 'alias') {
+          const target = state.members.find((p) => p.name === name)
+          if (!target) throw new ApiError(404, '未找到该小队成员')
+          added = await lookup(aliasName)
+          if (target.id === added.id || (target.aliases || []).some((a) => a.id === added.id)) {
+            throw new ApiError(409, '该账号已合并在此成员下')
+          }
+          const existingIndex = state.members.findIndex((p) => p.id === added.id)
+          if (existingIndex >= 0) {
+            const removed = state.members[existingIndex]
+            if (!target.steamId && removed.steamId) target.steamId = removed.steamId
+            target.aliases = [
+              ...(target.aliases || []),
+              { id: removed.id, name: added.attributes.name },
+              ...(removed.aliases || []),
+            ]
+            state.members.splice(existingIndex, 1)
+          } else {
+            if (state.members.some((p) => (p.aliases || []).some((a) => a.id === added.id))) {
+              throw new ApiError(409, '该账号已绑定到其他成员')
+            }
+            target.aliases = [...(target.aliases || []), { id: added.id, name: added.attributes.name }]
+          }
         } else throw new ApiError(400, '未知操作')
       }
       if (action === 'remove' || action === 'steam') {
