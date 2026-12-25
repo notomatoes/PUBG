@@ -7,23 +7,78 @@ export const types = {
   airoyale: '人机',
   tutorialatoz: '训练',
 }
-export const maps = {
-  Baltic_Main: '艾伦格',
-  Erangel_Main: '艾伦格',
-  Desert_Main: '米拉玛',
-  DihorOtok_Main: '维寒迪',
-  Tiger_Main: '泰戈',
-  Savage_Main: '萨诺',
-  Kiki_Main: '帝斯顿',
-  Neon_Main: '荣都',
-  Summerland_Main: '卡拉金',
-  Chimera_Main: '帕拉莫',
-  Heaven_Main: '褐湾',
-  Boardwalk_Main: '海滨步道',
-  Range_Main: '训练场',
-  PillarCompound_Main: 'Pillar 基地',
-  Hacienda_M_Main: '庄园',
-  Italy_TDM_Main: '意大利小镇',
+export const mapInfo = {
+  Boardwalk_Main: { name: '海滨步道', en: 'Boardwalk', image: '/maps/boardwalk.webp', size: 'TDM', pool: 'tdm' },
+  Italy_TDM_Main: { name: '意大利小镇', en: 'Italy', image: '/maps/italy.webp', size: 'TDM', pool: 'tdm' },
+  PillarCompound_Main: { name: 'Pillar 基地', en: 'Pillar Compound', size: 'TDM', pool: 'tdm' },
+  Hacienda_M_Main: { name: '庄园', en: 'Hacienda', size: 'TDM', pool: 'tdm' },
+  Heaven_Main: { name: '褐湾', en: 'Haven', image: '/maps/haven.webp', size: '1×1 km', pool: 'small' },
+  Summerland_Main: { name: '卡拉金', en: 'Karakin', image: '/maps/karakin.webp', size: '2×2 km', pool: 'small' },
+  Chimera_Main: { name: '帕拉莫', en: 'Paramo', image: '/maps/paramo.webp', size: '3×3 km', pool: 'small' },
+  Savage_Main: { name: '萨诺', en: 'Sanhok', image: '/maps/sanhok.webp', size: '4×4 km', pool: 'small' },
+  Baltic_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large' },
+  Erangel_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large' },
+  Desert_Main: { name: '米拉玛', en: 'Miramar', image: '/maps/miramar.webp', size: '8×8 km', pool: 'large' },
+  DihorOtok_Main: { name: '维寒迪', en: 'Vikendi', image: '/maps/vikendi.webp', size: '8×8 km', pool: 'large' },
+  Tiger_Main: { name: '泰戈', en: 'Taego', image: '/maps/taego.webp', size: '8×8 km', pool: 'large' },
+  Kiki_Main: { name: '帝斯顿', en: 'Deston', image: '/maps/deston.webp', size: '8×8 km', pool: 'large' },
+  Neon_Main: { name: '荣都', en: 'Rondo', image: '/maps/rondo.webp', size: '8×8 km', pool: 'large' },
+  Range_Main: { name: '训练场', en: 'Camp Jackal', image: '/maps/jackal.webp', size: '2×2 km', pool: 'other' },
+}
+export const maps = Object.fromEntries(Object.entries(mapInfo).map(([key, info]) => [key, info.name]))
+export const customMaps = Object.entries(mapInfo)
+  .filter(([key, info]) => key !== 'Erangel_Main' && info.pool !== 'other')
+  .map(([id, info]) => ({ id, ...info }))
+
+export function resolveMap(key) {
+  return (
+    mapInfo[key] || {
+      name: String(key || '').replace('_Main', ''),
+      en: String(key || '').replace('_Main', ''),
+      image: '',
+      size: '',
+      pool: 'other',
+    }
+  )
+}
+
+export function shuffle(items, random = Math.random) {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}
+
+export function splitGroups(players, { mode = 'size', value = 4, balance = false } = {}, random = Math.random) {
+  if (!players.length) return []
+  const amount = Math.max(1, Math.floor(Number(value) || 1))
+  const teamCount =
+    mode === 'teams' ? Math.min(players.length, amount) : Math.max(1, Math.ceil(players.length / amount))
+  const groups = Array.from({ length: teamCount }, () => [])
+  if (balance) {
+    // Shuffle first so ties and unrated guests distribute fairly before snake-drafting.
+    const ranked = shuffle(players, random).sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1))
+    ranked.forEach((player, i) => {
+      const round = Math.floor(i / teamCount)
+      const slot = round % 2 === 0 ? i % teamCount : teamCount - 1 - (i % teamCount)
+      groups[slot].push(player)
+    })
+    return groups
+  }
+  shuffle(players, random).forEach((player, i) => {
+    groups[i % teamCount].push(player)
+  })
+  return groups
+}
+
+export function pickRandomMap(pool, currentId = '', random = Math.random) {
+  if (!pool.length) return null
+  if (pool.length === 1) return pool[0]
+  const candidates = pool.filter((id) => id !== currentId)
+  const list = candidates.length ? candidates : pool
+  return list[Math.floor(random() * list.length)]
 }
 export function modeName(mode) {
   const base = mode.replace('normal-', '').replace('-fpp', '')

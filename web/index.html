@@ -13,7 +13,12 @@
     <header>
       <div class="wrap top">
         <a class="logo" href="#home"><b>PUBG</b> SQUAD STATS</a>
-        <nav><a href="#home">战绩总览</a><a href="#history">对局记录</a><a href="#compare">好友对比</a></nav>
+        <nav>
+          <a href="#home">战绩总览</a>
+          <a href="#history">对局记录</a>
+          <a href="#compare">好友对比</a>
+          <a href="#team">随机分组</a>
+        </nav>
         <div class="tools">
           <button id="manage"><i data-icon="people"></i>管理好友</button>
           <button class="primary" id="sync"><i data-icon="sync"></i>同步战绩</button>
@@ -25,7 +30,9 @@
         <div class="profile">
           <span id="face" class="avatar"></span>
           <div>
-            <div class="intro"><span>STEAM</span><span id="season"></span><span id="scope"></span></div>
+            <div class="intro">
+              <span>STEAM</span><span id="season"></span><span id="scope"></span><span id="map-badge" hidden></span>
+            </div>
             <button id="pick" aria-haspopup="dialog">
               <strong id="name">SQUAD STATS</strong><i data-icon="down"></i>
             </button>
@@ -38,7 +45,7 @@
       <div class="filters">
         <div id="modes"></div>
         <div class="selects">
-          <select id="map" aria-label="地图"></select>
+          <select id="map" aria-label="地图"><option value="">全部地图</option></select>
           <details id="dates">
             <summary id="date-label">全部时间</summary>
             <div class="date-panel" role="group" aria-label="对局日期（北京时间）">

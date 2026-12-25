@@ -1,6 +1,6 @@
 import {
   types,
-  maps,
+  resolveMap,
   modeName,
   dpm,
   stats,
@@ -11,6 +11,7 @@ import {
   filterEvents,
   combatStats,
 } from './stats.js'
+import { createTeamView } from './team.js'
 
 const $ = (id) => document.getElementById(id)
 const paths = {
@@ -43,7 +44,10 @@ const timestamp = (date) =>
 const face = (i) => '<span aria-hidden="true" class="avatar a' + (i % 4) + ' tone' + i + '"></span>'
 const title = (key, label) => '<h2>' + icon(key) + label + '</h2>'
 const label = (m) => escape((types[m.type] || m.type) + ' · ' + modeName(m.mode))
-const mapLabel = (m) => escape(maps[m.map] || m.map.replace('_Main', ''))
+const mapLabel = (m) => escape(resolveMap(m.map).name)
+const hero = document.querySelector('.hero')
+const filtersBar = document.querySelector('.filters')
+const teamView = createTeamView({ toast })
 let data, board, selected, chartOther, timer
 let lastCheck = 0
 let syncing = false
@@ -169,6 +173,7 @@ function load(next) {
     $('status').textContent = '预览环境 · 只读战绩'
   }
   if (data.pendingLogs) $('status').textContent += '有 ' + data.pendingLogs + ' 场团队淘汰赛待补齐死亡记录。'
+  if (tab === 'team') teamView.update(data)
   render()
 }
 
@@ -384,6 +389,10 @@ function history(rows) {
     .map(({ match: m, player: p }) => {
       const tdm = m.mode === 'tdm'
       const rank = tdm ? (p.rank === 1 ? '胜利' : '失利') : '#' + p.rank
+      const info = resolveMap(m.map)
+      const thumb = info.image
+        ? '<img class="match-thumb" src="' + escape(info.image) + '" alt="" loading="lazy" />'
+        : ''
       return (
         '<button class="match ' +
         (p.rank === 1 ? 'won' : '') +
@@ -391,11 +400,13 @@ function history(rows) {
         m.id +
         '"><strong>' +
         rank +
-        '</strong><span><b>' +
-        mapLabel(m) +
+        '</strong><span class="match-map">' +
+        thumb +
+        '<span><b>' +
+        escape(info.name) +
         '</b><small>' +
         label(m) +
-        '</small></span>' +
+        '</small></span></span>' +
         metrics([
           ['击杀', p.kills],
           ['伤害', p.damage],
@@ -425,13 +436,45 @@ function history(rows) {
   )
 }
 
+function applyHeroMap(mapKey) {
+  const info = mapKey ? resolveMap(mapKey) : null
+  if (info?.image) {
+    hero.classList.add('has-map')
+    hero.style.setProperty('--hero-map', 'url(' + info.image + ')')
+    $('map-badge').textContent = info.name + (info.size ? ' · ' + info.size : '')
+    $('map-badge').hidden = false
+  } else {
+    hero.classList.remove('has-map')
+    hero.style.removeProperty('--hero-map')
+    $('map-badge').hidden = true
+  }
+}
+
 function render() {
-  if (!data) return
-  tab = ['history', 'compare'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home'
+  const nextTab = ['history', 'compare', 'team'].includes(location.hash.slice(1))
+    ? location.hash.slice(1)
+    : 'home'
+  const leavingTeam = tab === 'team' && nextTab !== 'team'
+  const enteringTeam = tab !== 'team' && nextTab === 'team'
+  tab = nextTab
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
+  const isTeam = tab === 'team'
+  hero.hidden = isTeam
+  filtersBar.hidden = isTeam
+  $('status').hidden = isTeam
+  if (isTeam) {
+    if (enteringTeam || !$('content').querySelector('.team-page')) teamView.mount($('content'), data)
+    return
+  }
+  if (leavingTeam) teamView.unmount()
+  if (!data) {
+    $('content').innerHTML = ''
+    return
+  }
   const now = Date.now()
   renderDates(now)
   updateLink()
-  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
+  applyHeroMap($('map').value)
   const isHistory = tab === 'history'
   const scope = filter || (isHistory ? '' : 'battle')
   $('modes').innerHTML = Object.entries(isHistory ? historyModes : modes)
@@ -480,7 +523,8 @@ function render() {
   $('content').innerHTML = upper + history(tab === 'compare' ? common : selected.rows)
 }
 
-function modal(name, html) {
+function modal(name, html, extraClass = '') {
+  $('modal').className = extraClass
   $('inside').innerHTML =
     '<div class="heading"><h2>' +
     name +
@@ -676,8 +720,25 @@ async function detail(id) {
         ' m</td></tr>',
     )
     .join('')
-  const heading =
-    '<p>' + label(m) + ' · ' + timestamp(m.date) + ' · ' + clock(m.duration) + ' · ' + m.size + ' 人</p>'
+  const info = resolveMap(m.map)
+  const banner = info.image
+    ? '<div class="modal-map-hero" style="--modal-map:url(' +
+      escape(info.image) +
+      ')"><div class="modal-map-meta"><strong>' +
+      escape(info.name) +
+      '</strong><span>' +
+      escape(info.en.toUpperCase()) +
+      (info.size ? ' · ' + escape(info.size) : '') +
+      '</span></div><p>' +
+      label(m) +
+      ' · ' +
+      timestamp(m.date) +
+      ' · ' +
+      clock(m.duration) +
+      ' · ' +
+      m.size +
+      ' 人</p></div>'
+    : '<p>' + label(m) + ' · ' + timestamp(m.date) + ' · ' + clock(m.duration) + ' · ' + m.size + ' 人</p>'
   const grid = metrics([
     ['存活', clock(p.time)],
     ['救援', p.revives],
@@ -688,7 +749,7 @@ async function detail(id) {
   ])
   modal(
     mapLabel(m) + ' · ' + escape(p.name),
-    heading +
+    banner +
       '<div class="scroll"><table><thead><tr>' +
       columns.map((c) => '<th>' + c + '</th>').join('') +
       '</tr></thead><tbody>' +
@@ -696,6 +757,7 @@ async function detail(id) {
       '</tbody></table></div><div class="metrics">' +
       grid +
       '</div><div id="log">正在读取事件…</div>',
+    info.image ? 'has-map-hero' : '',
   )
   const log = $('log')
   try {
@@ -804,4 +866,5 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) maybeAutoSync()
 })
 setInterval(maybeAutoSync, 60 * 1000)
+render()
 refresh('load').then(maybeAutoSync)

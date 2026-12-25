@@ -1,6 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { combatStats, dateRange, dpm, filterEvents, filterMatches, playerRows, stats } from '../web/stats.js'
+import {
+  combatStats,
+  customMaps,
+  dateRange,
+  dpm,
+  filterEvents,
+  filterMatches,
+  pickRandomMap,
+  playerRows,
+  resolveMap,
+  splitGroups,
+  stats,
+} from '../web/stats.js'
 import { parseMatch, sync } from '../lib/pubg.js'
 import { summarize, countDeaths } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
@@ -341,4 +353,62 @@ test('sync marks state changed and returns newly fetched matches', async () => {
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('resolveMap and customMaps expose official PUBG map images and put FPP small/TDM maps first', () => {
+  assert.equal(customMaps.length, 14)
+  assert.equal(customMaps.filter((m) => m.image).length, 12)
+  assert.ok(customMaps.every((m) => m.name && m.size))
+  assert.deepEqual(
+    customMaps.slice(0, 8).map((m) => m.id),
+    [
+      'Boardwalk_Main',
+      'Italy_TDM_Main',
+      'PillarCompound_Main',
+      'Hacienda_M_Main',
+      'Heaven_Main',
+      'Summerland_Main',
+      'Chimera_Main',
+      'Savage_Main',
+    ],
+  )
+  assert.equal(resolveMap('Baltic_Main').name, '艾伦格')
+  assert.equal(resolveMap('Baltic_Main').image, '/maps/erangel.webp')
+  assert.equal(resolveMap('Erangel_Main').image, '/maps/erangel.webp')
+  assert.equal(resolveMap('Neon_Main').en, 'Rondo')
+  assert.equal(resolveMap('Unknown_Main').name, 'Unknown')
+  assert.equal(resolveMap('Unknown_Main').image, '')
+})
+
+test('splitGroups splits evenly by team size or team count and supports balanced snake draft', () => {
+  const players = Array.from({ length: 9 }, (_, i) => ({
+    name: 'P' + (i + 1),
+    rating: (i + 1) * 100,
+  }))
+  const byTeams = splitGroups(players, { mode: 'teams', value: 2 }, () => 0.5)
+  assert.deepEqual(
+    byTeams.map((g) => g.length),
+    [5, 4],
+  )
+  assert.equal(new Set(byTeams.flat().map((p) => p.name)).size, 9)
+
+  const bySize = splitGroups(players, { mode: 'size', value: 4 }, () => 0.25)
+  assert.equal(bySize.length, 3)
+  assert.deepEqual(
+    bySize.map((g) => g.length),
+    [3, 3, 3],
+  )
+
+  const balanced = splitGroups(players.slice(0, 4), { mode: 'teams', value: 2, balance: true }, () => 0.5)
+  assert.deepEqual(
+    balanced.map((g) => g.reduce((sum, p) => sum + p.rating, 0)),
+    [500, 500],
+  )
+  assert.deepEqual(splitGroups([]), [])
+})
+
+test('pickRandomMap avoids immediate repeats when the pool has multiple maps', () => {
+  assert.equal(pickRandomMap([]), null)
+  assert.equal(pickRandomMap(['Baltic_Main'], 'Baltic_Main'), 'Baltic_Main')
+  assert.equal(pickRandomMap(['Baltic_Main', 'Desert_Main'], 'Baltic_Main', () => 0.1), 'Desert_Main')
 })
