@@ -40,8 +40,6 @@ function loadState() {
     splitValue: 2,
     balance: false,
     groups: [],
-    mapEdits: {},
-    extraMaps: [],
     configOpen: false,
   }
   try {
@@ -57,8 +55,6 @@ function loadState() {
       splitValue: Math.max(1, Math.min(30, Number(saved.splitValue) || 2)),
       balance: Boolean(saved.balance),
       groups: Array.isArray(saved.groups) ? saved.groups : [],
-      mapEdits: saved.mapEdits && typeof saved.mapEdits === 'object' ? saved.mapEdits : {},
-      extraMaps: Array.isArray(saved.extraMaps) ? saved.extraMaps : [],
       configOpen: Boolean(saved.configOpen),
     }
   } catch {
@@ -94,43 +90,20 @@ export function createTeamView({ toast }) {
   let rollTimer = null
   let previewOverride = null
   let justPicked = false
-  let editingMapId = null
   let memberIds = new Map()
 
   function catalogMaps() {
-    const base = customMaps.map((m) => {
-      const edit = state.mapEdits[m.id]
-      return edit ? { ...m, ...edit } : m
-    })
-    const seen = new Set(base.map((m) => m.id))
+    const seen = new Set(customMaps.map((m) => m.id))
     seen.add('Erangel_Main')
     seen.add('Range_Main')
     const discovered = apiExtraIds
       .filter((id) => !seen.has(id))
       .map((id) => {
         seen.add(id)
-        const baseItem = {
-          id,
-          name: id.replace('_Main', ''),
-          en: id.replace('_Main', ''),
-          size: '自定义',
-          pool: 'tdm',
-          image: '',
-        }
-        return state.mapEdits[id] ? { ...baseItem, ...state.mapEdits[id] } : baseItem
+        const name = id.replace('_Main', '')
+        return { id, name, en: name, size: 'TDM', pool: 'tdm', image: '' }
       })
-    const extras = state.extraMaps
-      .filter((m) => m && m.id && !seen.has(m.id))
-      .map((m) => ({
-        id: m.id,
-        name: m.name || m.id,
-        en: m.en || '',
-        size: m.size || 'TDM',
-        pool: m.pool || 'tdm',
-        image: '',
-        custom: true,
-      }))
-    return [...base, ...discovered, ...extras]
+    return [...customMaps, ...discovered]
   }
 
   function findMap(id) {
@@ -244,13 +217,7 @@ export function createTeamView({ toast }) {
       '"' +
       (large ? ' id="team-map-img"' : '') +
       '>' +
-      '<strong>' +
       escape(info.name) +
-      '</strong>' +
-      '<span>' +
-      escape((info.en || info.id).toUpperCase()) +
-      '</span>' +
-      (large ? '<small>官方 api-assets 暂无该图底图</small>' : '') +
       '</div>'
     )
   }
@@ -379,11 +346,11 @@ export function createTeamView({ toast }) {
     return (
       '<div class="roster-inline">' +
       '<div class="subhead">' +
-      '<span>参赛人员（已选 ' +
+      '<span>参赛人员 · ' +
       selectedCount +
       ' / ' +
       totalCount +
-      '）</span>' +
+      '</span>' +
       '<div class="mini-actions">' +
       '<button type="button" class="solid-btn" data-roster-preset="all" aria-pressed="' +
       allSelected +
@@ -398,7 +365,7 @@ export function createTeamView({ toast }) {
       guestChips +
       '</div>' +
       '<form id="guest-form">' +
-      '<input id="guest-input" type="text" placeholder="添加新人员 ID（支持空格、逗号批量粘贴）" autocomplete="off" />' +
+      '<input id="guest-input" type="text" placeholder="添加新人员 ID，支持空格或逗号批量粘贴" autocomplete="off" />' +
       '<button type="submit" class="primary">' +
       icons.plus +
       '添加</button>' +
@@ -520,49 +487,6 @@ export function createTeamView({ toast }) {
       .map((m) => {
         const active = m.id === activeId
         const inPool = poolSet.has(m.id)
-        if (editingMapId === m.id) {
-          return (
-            '<article class="map-tile editing" data-map-card="' +
-            escape(m.id) +
-            '">' +
-            '<form class="map-edit-form" data-save-map="' +
-            escape(m.id) +
-            '">' +
-            '<input name="name" value="' +
-            escape(m.name) +
-            '" placeholder="地图显示名称" maxlength="24" required />' +
-            '<input name="en" value="' +
-            escape(m.en || '') +
-            '" placeholder="英文 / ID 备注" maxlength="32" />' +
-            '<div class="map-edit-row">' +
-            '<input name="size" value="' +
-            escape(m.size || '') +
-            '" placeholder="尺寸/类型" maxlength="14" />' +
-            '<select name="pool" aria-label="分类">' +
-            '<option value="tdm"' +
-            (m.pool === 'tdm' ? ' selected' : '') +
-            '>TDM</option>' +
-            '<option value="small"' +
-            (m.pool === 'small' ? ' selected' : '') +
-            '>小图</option>' +
-            '<option value="large"' +
-            (m.pool === 'large' ? ' selected' : '') +
-            '>大图</option>' +
-            '</select>' +
-            '</div>' +
-            '<div class="map-edit-actions">' +
-            '<button type="submit" class="solid-btn" aria-pressed="true">保存</button>' +
-            '<button type="button" class="solid-btn" data-cancel-edit>取消</button>' +
-            (m.custom
-              ? '<button type="button" class="solid-btn danger-btn" data-delete-map="' +
-                escape(m.id) +
-                '">删除</button>'
-              : '') +
-            '</div>' +
-            '</form>' +
-            '</article>'
-          )
-        }
         return (
           '<article class="map-tile' +
           (active ? ' active' : '') +
@@ -585,12 +509,6 @@ export function createTeamView({ toast }) {
           '</b><small>' +
           escape(m.size) +
           '</small></span>' +
-          '<div class="map-tile-btns">' +
-          '<button type="button" class="tile-edit-btn" data-edit-map="' +
-          escape(m.id) +
-          '" aria-label="编辑 ' +
-          escape(m.name) +
-          '">改</button>' +
           '<button type="button" class="pool-btn" data-pool-map="' +
           escape(m.id) +
           '" aria-pressed="' +
@@ -598,7 +516,6 @@ export function createTeamView({ toast }) {
           '">' +
           (inPool ? '池中' : '加入') +
           '</button>' +
-          '</div>' +
           '</footer>' +
           '</article>'
         )
@@ -612,7 +529,7 @@ export function createTeamView({ toast }) {
       '<summary>' +
       '<span class="drawer-title">' +
       icons.sliders +
-      '分组规则与地图信息配置</span>' +
+      '分组规则与地图池</span>' +
       '<span class="drawer-meta">' +
       '<span class="count-pill">' +
       summaryText +
@@ -660,7 +577,7 @@ export function createTeamView({ toast }) {
       '</div>' +
       '<div class="config-block">' +
       '<div class="subhead">' +
-      '<span>地图池与地图信息</span>' +
+      '<span>FPP 地图池</span>' +
       '<div class="preset-row" role="group" aria-label="快捷地图池">' +
       mapPresets
         .map(
@@ -674,26 +591,11 @@ export function createTeamView({ toast }) {
             '</button>',
         )
         .join('') +
-      '<button type="button" class="solid-btn" id="reset-maps">重置默认</button>' +
       '</div>' +
       '</div>' +
-      '<form id="add-map-form" class="add-map-form">' +
-      '<input id="new-map-name" placeholder="新增自定义地图 / TDM 子图名（如：泰戈 · 宫殿）" maxlength="24" required />' +
-      '<input id="new-map-en" placeholder="英文 / ID（可选）" maxlength="32" />' +
-      '<input id="new-map-size" placeholder="标签（如：TDM）" value="TDM" maxlength="14" />' +
-      '<select id="new-map-pool" aria-label="地图分类">' +
-      '<option value="tdm">TDM</option>' +
-      '<option value="small">小图</option>' +
-      '<option value="large">大图</option>' +
-      '</select>' +
-      '<button type="submit" class="primary">' +
-      icons.plus +
-      '新增地图</button>' +
-      '</form>' +
       '<div class="map-grid">' +
       tiles +
       '</div>' +
-      '<p class="map-hint">官方 API 对局仅返回主地图代号（如艾伦格/泰戈/萨诺），且 api-assets 暂无 Pillar 基地、庄园底图。点击「改」可自定义修改任何地图名称与标签，或直接在上方新增 TDM 子图。</p>' +
       '</div>' +
       '</div>' +
       '</details>'
@@ -768,7 +670,7 @@ export function createTeamView({ toast }) {
   function runMapRoll(onDone) {
     if (rolling) return
     if (!state.mapPool.length) {
-      toast('请先展开配置并在随机池中至少加入 1 张地图')
+      toast('请先在随机池中至少加入 1 张地图')
       return
     }
     const winner = pickRandomMap(state.mapPool, state.currentMap)
@@ -877,32 +779,6 @@ export function createTeamView({ toast }) {
       const input = root.querySelector('#guest-input')
       addGuests(input.value)
       input.value = ''
-    })
-    root.querySelector('#add-map-form')?.addEventListener('submit', (e) => {
-      e.preventDefault()
-      const name = root.querySelector('#new-map-name').value.trim()
-      if (!name) return
-      const en = root.querySelector('#new-map-en').value.trim()
-      const size = root.querySelector('#new-map-size').value.trim() || 'TDM'
-      const pool = root.querySelector('#new-map-pool').value
-      const id = 'custom-' + Date.now()
-      state.extraMaps.push({ id, name, en, size, pool, custom: true })
-      state.mapPool.push(id)
-      state.currentMap = id
-      state.rolledMap = false
-      saveState(state)
-      renderDOM()
-      toast('已新增地图并加入随机池：' + name)
-    })
-    root.querySelector('#reset-maps')?.addEventListener('click', () => {
-      state.mapEdits = {}
-      state.extraMaps = []
-      state.mapPool = [...DEFAULT_POOL]
-      state.currentMap = DEFAULT_MAP
-      editingMapId = null
-      saveState(state)
-      renderDOM()
-      toast('已重置为默认地图信息')
     })
     root.querySelector('#roll-teams')?.addEventListener('click', () => runShuffle())
     root.querySelector('#roll-map')?.addEventListener('click', () => runMapRoll())
@@ -1019,53 +895,6 @@ export function createTeamView({ toast }) {
         state.rolledMap = false
         saveState(state)
         updateMapPreviewOnly(state.currentMap)
-      })
-    })
-    root.querySelectorAll('[data-edit-map]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        editingMapId = btn.dataset.editMap
-        renderDOM()
-      })
-    })
-    root.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        editingMapId = null
-        renderDOM()
-      })
-    })
-    root.querySelectorAll('[data-delete-map]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.deleteMap
-        state.extraMaps = state.extraMaps.filter((m) => m.id !== id)
-        state.mapPool = state.mapPool.filter((mId) => mId !== id)
-        delete state.mapEdits[id]
-        if (state.currentMap === id) state.currentMap = DEFAULT_MAP
-        editingMapId = null
-        saveState(state)
-        renderDOM()
-        toast('已删除自定义地图')
-      })
-    })
-    root.querySelectorAll('[data-save-map]').forEach((form) => {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault()
-        const id = form.dataset.saveMap
-        const fd = new FormData(form)
-        const name = String(fd.get('name') || '').trim()
-        if (!name) return
-        const patch = {
-          name,
-          en: String(fd.get('en') || '').trim(),
-          size: String(fd.get('size') || '').trim() || 'TDM',
-          pool: String(fd.get('pool') || 'tdm'),
-        }
-        const extra = state.extraMaps.find((m) => m.id === id)
-        if (extra) Object.assign(extra, patch)
-        else state.mapEdits[id] = patch
-        editingMapId = null
-        saveState(state)
-        renderDOM()
-        toast('地图信息已更新')
       })
     })
   }
