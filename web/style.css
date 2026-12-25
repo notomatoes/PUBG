@@ -734,8 +734,135 @@ dialog {
   max-height: 87dvh;
   overflow: auto;
 }
+.avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.presence-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #14161a;
+  background: #6c727f;
+}
+.presence-dot.is-pubg {
+  background: #3be08c;
+}
+.presence-dot.is-game {
+  background: var(--blue);
+}
+.presence-dot.is-online {
+  background: var(--gold);
+}
+.presence-dot.is-away {
+  background: #f59e0b;
+}
+.presence-dot.is-offline {
+  background: #6c727f;
+}
+.player-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.presence-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.presence-tag.is-pubg {
+  background: #173a2b;
+  color: #52ee9f;
+}
+.presence-tag.is-game {
+  background: #1b3144;
+  color: var(--blue);
+}
+.presence-tag.is-online {
+  background: #3b2f13;
+  color: var(--gold);
+}
+.presence-tag.is-away {
+  background: #3a2614;
+  color: #f8b25d;
+}
+.presence-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+.presence-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.presence-pill.is-pubg {
+  background: #153829;
+  color: #52ee9f;
+}
+.presence-pill.is-game {
+  background: #1b3144;
+  color: var(--blue);
+}
+.presence-pill.is-online {
+  background: #3b2f13;
+  color: var(--gold);
+}
+.presence-pill.is-away {
+  background: #3a2614;
+  color: #f8b25d;
+}
+.presence-pill.is-offline {
+  background: #23262e;
+  color: #a8adb8;
+}
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.steam-bind {
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: #252831;
+  border: 1px solid #3d424f;
+  font-size: 12px;
+  font-weight: 600;
+  color: #d6dae2;
+}
+.steam-bind.bound {
+  background: #1b3144;
+  border-color: #3d6d93;
+  color: var(--blue);
+}
+.steam-bind:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.steam-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 dialog:has(.member) {
-  max-width: 450px;
+  max-width: 500px;
 }
 dialog::backdrop {
   background: #000b;

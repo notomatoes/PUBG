@@ -80,6 +80,31 @@ export function pickRandomMap(pool, currentId = '', random = Math.random) {
   const list = candidates.length ? candidates : pool
   return list[Math.floor(random() * list.length)]
 }
+
+export function formatLastSeen(time, now = Date.now()) {
+  if (!time) return ''
+  const diff = Math.max(0, now - time)
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return '刚刚在线'
+  if (mins < 60) return mins + ' 分钟前在线'
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return hours + ' 小时前在线'
+  const days = Math.floor(hours / 24)
+  return days + ' 天前在线'
+}
+
+export function presenceLabel(entry, now = Date.now()) {
+  if (!entry?.bound) return null
+  if (entry.state === 'pubg') return { state: 'pubg', short: 'PUBG', text: '正在玩 PUBG' }
+  if (entry.state === 'game') {
+    const game = entry.game || '游戏中'
+    return { state: 'game', short: game, text: '正在玩 ' + game }
+  }
+  if (entry.state === 'online') return { state: 'online', short: '在线', text: 'Steam 在线' }
+  if (entry.state === 'away') return { state: 'away', short: '离开', text: 'Steam 离开' }
+  const seen = formatLastSeen(entry.lastLogoff, now)
+  return { state: 'offline', short: '离线', text: seen ? '离线 · ' + seen : 'Steam 离线' }
+}
 export function modeName(mode) {
   const base = mode.replace('normal-', '').replace('-fpp', '')
   const label = { tdm: '团队淘汰赛', solo: '单排', duo: '双排', squad: '四排', ibr: '激战模式' }[base] || base

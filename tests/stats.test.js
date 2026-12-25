@@ -9,10 +9,12 @@ import {
   filterMatches,
   pickRandomMap,
   playerRows,
+  presenceLabel,
   resolveMap,
   splitGroups,
   stats,
 } from '../web/stats.js'
+import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
 import { parseMatch, sync } from '../lib/pubg.js'
 import { summarize, countDeaths } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
@@ -411,4 +413,56 @@ test('pickRandomMap avoids immediate repeats when the pool has multiple maps', (
   assert.equal(pickRandomMap([]), null)
   assert.equal(pickRandomMap(['Baltic_Main'], 'Baltic_Main'), 'Baltic_Main')
   assert.equal(pickRandomMap(['Baltic_Main', 'Desert_Main'], 'Baltic_Main', () => 0.1), 'Desert_Main')
+})
+
+test('Steam helpers parse IDs/URLs, classify game status, and format presence labels', () => {
+  assert.deepEqual(parseSteamInput(''), { type: 'empty' })
+  assert.deepEqual(parseSteamInput('76561198000000000'), { type: 'id', value: '76561198000000000' })
+  assert.deepEqual(parseSteamInput('https://steamcommunity.com/profiles/76561198000000000/'), {
+    type: 'id',
+    value: '76561198000000000',
+  })
+  assert.deepEqual(parseSteamInput('https://steamcommunity.com/id/my_nick'), {
+    type: 'vanity',
+    value: 'my_nick',
+  })
+  assert.throws(() => parseSteamInput('not a valid url!!!'))
+
+  assert.deepEqual(summarizePlayer({ gameid: '578080', personastate: 1, lastlogoff: 100 }), {
+    bound: true,
+    state: 'pubg',
+    game: 'PUBG',
+    lastLogoff: 100000,
+  })
+  assert.equal(summarizePlayer({ gameid: '730', gameextrainfo: 'CS2', personastate: 1 }).state, 'game')
+  assert.equal(summarizePlayer({ personastate: 1 }).state, 'online')
+  assert.equal(summarizePlayer({ personastate: 3 }).state, 'away')
+  assert.equal(summarizePlayer({ personastate: 0 }).state, 'offline')
+
+  const list = memberPresence([{ steamId: '76561198000000000' }, {}], {
+    '76561198000000000': { bound: true, state: 'pubg', game: 'PUBG', lastLogoff: null },
+  })
+  assert.equal(list[0].state, 'pubg')
+  assert.equal(list[1], null)
+  assert.equal(presenceLabel(list[0]).text, '正在玩 PUBG')
+  assert.equal(presenceLabel(list[1]), null)
+  assert.equal(presenceLabel({ bound: true, state: 'offline', lastLogoff: 1000 }, 3601000).text, '离线 · 1 小时前在线')
+})
+
+test('fetchSteamStatuses batches requests and returns mapped statuses', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    assert.ok(String(url).includes('GetPlayerSummaries'))
+    return Response.json({
+      response: {
+        players: [{ steamid: '76561198000000001', personastate: 1, gameid: '578080', lastlogoff: 10 }],
+      },
+    })
+  }
+  try {
+    const result = await fetchSteamStatuses(['76561198000000001'], 'test-key', true)
+    assert.equal(result['76561198000000001'].state, 'pubg')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

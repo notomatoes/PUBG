@@ -1,4 +1,4 @@
-import { customMaps, pickRandomMap, splitGroups, stats, filterMatches } from './stats.js'
+import { customMaps, pickRandomMap, presenceLabel, splitGroups, stats, filterMatches } from './stats.js'
 
 const STORAGE_KEY = 'pubg-squad-team'
 const DEFAULT_POOL = customMaps.filter((m) => m.pool === 'tdm' || m.pool === 'small').map((m) => m.id)
@@ -224,6 +224,32 @@ export function createTeamView({ toast }) {
     )
   }
 
+  function statusDot(memberIndex) {
+    const info = presenceLabel(squadData?.presence?.[memberIndex])
+    if (!info) return ''
+    return (
+      '<span class="presence-dot is-' +
+      info.state +
+      '" title="' +
+      escape(info.text) +
+      '" aria-label="' +
+      escape(info.text) +
+      '"></span>'
+    )
+  }
+
+  function statusAvatar(memberIndex) {
+    return (
+      '<span class="avatar-wrap"><span aria-hidden="true" class="avatar a' +
+      (memberIndex % 4) +
+      ' tone' +
+      memberIndex +
+      '"></span>' +
+      statusDot(memberIndex) +
+      '</span>'
+    )
+  }
+
   function teamsResultMarkup() {
     if (!state.groups.length) {
       return '<p class="empty team-empty">点击上方「开始随机分组」或「抽图 + 分组」即可生成队伍。</p>'
@@ -239,11 +265,7 @@ export function createTeamView({ toast }) {
           .map((p) => {
             const avatar =
               p.memberIndex != null
-                ? '<span aria-hidden="true" class="avatar a' +
-                  (p.memberIndex % 4) +
-                  ' tone' +
-                  p.memberIndex +
-                  '"></span>'
+                ? statusAvatar(p.memberIndex)
                 : '<span class="guest-dot" aria-hidden="true">新</span>'
             return (
               '<li class="team-member" style="view-transition-name:' +
@@ -295,17 +317,16 @@ export function createTeamView({ toast }) {
           .map((name, i) => {
             const active = pickedMembers.has(name)
             const rating = ratings.get(name)
+            const info = presenceLabel(squadData?.presence?.[i])
             return (
               '<button type="button" class="pick-chip" data-toggle-member="' +
               escape(name) +
               '" aria-pressed="' +
               active +
-              '">' +
-              '<span aria-hidden="true" class="avatar a' +
-              (i % 4) +
-              ' tone' +
-              i +
-              '"></span>' +
+              '"' +
+              (info ? ' title="' + escape(info.text) + '"' : '') +
+              '>' +
+              statusAvatar(i) +
               '<span class="chip-name">' +
               escape(name) +
               '</span>' +

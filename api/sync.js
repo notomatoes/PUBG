@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
+import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
 import { load, save, replay, fillDeaths, saveTimelines } from '../lib/store.js'
 
 const AUTO_SYNC_INTERVAL = 10 * 60 * 1000
@@ -14,13 +15,19 @@ function authorized(header, secret) {
   return expected.length === actual.length && timingSafeEqual(actual, expected)
 }
 
-function view(state) {
+async function view(state, forcePresence = false) {
+  const statusMap = await fetchSteamStatuses(
+    state.members.map((p) => p.steamId),
+    process.env.STEAM_API_KEY,
+    forcePresence,
+  )
   return {
     updated: state.updated,
     pending: state.pending,
     pendingLogs: state.pendingLogs,
     season: state.season?.id,
     members: state.members.map((p) => p.name),
+    presence: memberPresence(state.members, statusMap),
     matches: state.matches.map((m) => ({
       ...m,
       players: matchRoster(m, state.members),
@@ -29,12 +36,13 @@ function view(state) {
 }
 
 // Preview deployments can read the public scoreboard without production credentials.
-async function preview(res, id) {
+async function preview(res, id, onlyPresence) {
   const url = new URL('https://pubg.huopijiu.com/api/sync')
   if (id) url.searchParams.set('match', id)
+  if (onlyPresence) url.searchParams.set('presence', '1')
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
   const result = await response.json()
-  if (!id && response.ok) result.readOnly = true
+  if (!id && !onlyPresence && response.ok) result.readOnly = true
   return res.status(response.status).json(result)
 }
 
@@ -43,10 +51,12 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   try {
     if (!['GET', 'POST'].includes(req.method)) throw new ApiError(405, '请求方式错误')
-    const id = new URL(req.url, 'http://local').searchParams.get('match')
+    const params = new URL(req.url, 'http://local').searchParams
+    const id = params.get('match')
+    const onlyPresence = params.get('presence') === '1'
     if (process.env.VERCEL_ENV === 'preview') {
       if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
-      return await preview(res, id)
+      return await preview(res, id, onlyPresence)
     }
     const { state, etag } = await load()
     if (req.method === 'GET' && id) {
@@ -54,14 +64,18 @@ export default async function handler(req, res) {
       if (!match) throw new ApiError(404, '没有找到这场对局')
       return res.json(memberEvents(await replay(match), matchRoster(match, state.members)))
     }
+    if (req.method === 'GET' && onlyPresence) {
+      const statusMap = await fetchSteamStatuses(state.members.map((p) => p.steamId))
+      return res.json({ presence: memberPresence(state.members, statusMap) })
+    }
     if (req.method === 'POST') {
-      const { action, name, auto } = req.body || {}
+      const { action, name, auto, steamId } = req.body || {}
       let added
       if (action === 'sync') {
         const hasPending = Boolean(state.pending || state.pendingLogs)
         const cooldown = hasPending ? 30000 : auto ? AUTO_SYNC_INTERVAL : MANUAL_COOLDOWN
         const lastCheck = Math.max(state.updated || 0, checkedAt)
-        if (lastCheck > Date.now() - cooldown) return res.json(view(state))
+        if (lastCheck > Date.now() - cooldown) return res.json(await view(state, !auto))
         checkedAt = Date.now()
       } else {
         if (!authorized(req.headers.authorization, process.env.SQUAD_ADMIN))
@@ -78,9 +92,15 @@ export default async function handler(req, res) {
           state.matches = state.matches.filter((m) =>
             matchRoster(m, state.members).some((player) => player.member != null),
           )
+        } else if (action === 'steam') {
+          const target = state.members.find((p) => p.name === name)
+          if (!target) throw new ApiError(404, '未找到该小队成员')
+          const normalized = await normalizeSteamId(steamId)
+          if (normalized) target.steamId = normalized
+          else delete target.steamId
         } else throw new ApiError(400, '未知操作')
       }
-      if (action === 'remove') {
+      if (action === 'remove' || action === 'steam') {
         await save(state, etag)
       } else {
         const result = await sync(state, added, 120)
@@ -89,8 +109,9 @@ export default async function handler(req, res) {
         const unarchived = result.addedMatches.filter((m) => !deaths.filledIds.has(m.id))
         if (unarchived.length) await saveTimelines(unarchived, deadline)
       }
+      return res.json(await view(state, action === 'steam' || action === 'sync'))
     }
-    return res.json(view(state))
+    return res.json(await view(state))
   } catch (error) {
     if (error instanceof ApiError) return res.status(error.status).json({ error: error.message })
     console.error('Squad request failed', error.name, error.cause?.code)

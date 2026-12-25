@@ -10,6 +10,7 @@ import {
   filterMatches,
   filterEvents,
   combatStats,
+  presenceLabel,
 } from './stats.js'
 import { createTeamView } from './team.js'
 
@@ -42,6 +43,33 @@ const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padSt
 const timestamp = (date) =>
   new Date(new Date(date).getTime() + 28800000).toISOString().slice(5, 16).replace('T', ' ')
 const face = (i) => '<span aria-hidden="true" class="avatar a' + (i % 4) + ' tone' + i + '"></span>'
+const presenceDot = (i) => {
+  const info = presenceLabel(data?.presence?.[i])
+  if (!info) return ''
+  return (
+    '<span class="presence-dot is-' +
+    info.state +
+    '" title="' +
+    escape(info.text) +
+    '" aria-label="' +
+    escape(info.text) +
+    '"></span>'
+  )
+}
+const presenceTag = (i) => {
+  const info = presenceLabel(data?.presence?.[i])
+  if (!info || info.state === 'offline') return ''
+  return (
+    '<small class="presence-tag is-' +
+    info.state +
+    '" title="' +
+    escape(info.text) +
+    '">' +
+    escape(info.short) +
+    '</small>'
+  )
+}
+const faceWithStatus = (i) => '<span class="avatar-wrap">' + face(i) + presenceDot(i) + '</span>'
 const title = (key, label) => '<h2>' + icon(key) + label + '</h2>'
 const label = (m) => escape((types[m.type] || m.type) + ' · ' + modeName(m.mode))
 const mapLabel = (m) => escape(resolveMap(m.map).name)
@@ -212,9 +240,11 @@ function ranking() {
         '">' +
         (row.count ? i + 1 : '–') +
         '</span></td><td><button class="player">' +
-        face(n) +
+        faceWithStatus(n) +
+        '<span class="player-name">' +
         escape(data.members[n]) +
-        '</button></td>' +
+        presenceTag(n) +
+        '</span></button></td>' +
         Object.keys(columns)
           .map((k) => '<td class="' + (sort === k ? 'accent' : '') + '">' + value(row, k) + '</td>')
           .join('') +
@@ -450,6 +480,18 @@ function applyHeroMap(mapKey) {
   }
 }
 
+function applyHeroPresence(index) {
+  const info = presenceLabel(data?.presence?.[index])
+  const el = $('presence-badge')
+  if (!info) {
+    el.hidden = true
+    return
+  }
+  el.className = 'presence-pill is-' + info.state
+  el.textContent = info.text
+  el.hidden = false
+}
+
 function render() {
   const nextTab = ['history', 'compare', 'team'].includes(location.hash.slice(1))
     ? location.hash.slice(1)
@@ -493,6 +535,7 @@ function render() {
   )
   $('name').textContent = data.members[member] || '添加好友'
   $('face').className = 'avatar a' + (member % 4) + ' tone' + member
+  applyHeroPresence(member)
   if (!data.members.length) {
     $('content').innerHTML = '<button id="first">添加第一位玩家</button>'
     return
@@ -538,25 +581,41 @@ function modal(name, html, extraClass = '') {
 
 function roster(edit) {
   const members = data.members
-    .map(
-      (name, i) =>
+    .map((name, i) => {
+      const status = presenceLabel(data.presence?.[i])
+      const steamAction = edit
+        ? '<button type="button" class="steam-bind' +
+          (status ? ' bound' : '') +
+          '" data-steam="' +
+          i +
+          '">' +
+          (status ? 'Steam 已绑' : '绑定 Steam') +
+          '</button>'
+        : ''
+      const removeAction = edit && i ? '<button data-remove="' + i + '">移除</button>' : ''
+      const currentTag = !edit && member === i ? '<span class="accent">当前</span>' : ''
+      return (
         '<div class="member"><button class="player" data-member="' +
         i +
         '">' +
-        face(i) +
+        faceWithStatus(i) +
+        '<span class="player-name">' +
         escape(name) +
-        '</button>' +
-        (edit && i
-          ? '<button data-remove="' + i + '">移除</button>'
-          : member === i
-            ? '<span class="accent">当前</span>'
-            : '') +
-        '</div>',
-    )
+        presenceTag(i) +
+        '</span></button><div class="member-actions">' +
+        steamAction +
+        removeAction +
+        currentTag +
+        '</div></div>'
+      )
+    })
     .join('')
+  const steamHint = edit
+    ? '<p class="steam-hint">绑定 Steam 后显示在线 / 正在玩 PUBG 状态。点击「绑定 Steam」粘贴 17 位 Steam64 ID 或主页链接（留空可解绑）。</p>'
+    : ''
   const form =
     '<form id="add"><input id="admin" type="password" autocomplete="off" placeholder="管理口令" aria-label="管理口令" required><div><input id="nick" placeholder="Steam 游戏昵称" maxlength="24" required><button class="primary">添加好友</button></div><p id="error" role="alert"></p></form>'
-  modal(edit ? '管理好友' : '选择玩家', members + (edit ? form : ''))
+  modal(edit ? '管理好友' : '选择玩家', members + (edit ? steamHint + form : ''))
   if (edit)
     $('add').onsubmit = (e) => {
       e.preventDefault()
@@ -564,7 +623,7 @@ function roster(edit) {
     }
 }
 
-async function change(action, name) {
+async function change(action, name, extra = {}) {
   if (!$('admin').reportValidity()) return
   if (action === 'remove' && !confirm('确认从好友榜移除 ' + name + '？')) return
   $('error').textContent = '正在更新小队…'
@@ -573,17 +632,28 @@ async function change(action, name) {
     .querySelectorAll('button:not(#close)')
     .forEach((b) => (b.disabled = true))
   try {
-    const next = await request({ action, name }, $('admin').value.trim())
+    const next = await request({ action, name, ...extra }, $('admin').value.trim())
     member = Math.max(0, next.members.indexOf(current))
     load(next)
     $('modal').close()
-    toast('好友名单已更新')
+    toast(action === 'steam' ? 'Steam 绑定已更新' : '好友名单已更新')
   } catch (error) {
     if ($('error')) $('error').textContent = error.message
     $('inside')
       .querySelectorAll('button')
       .forEach((b) => (b.disabled = false))
   }
+}
+
+function bindSteamMember(index) {
+  if (!$('admin').reportValidity()) return
+  const name = data.members[index]
+  const raw = prompt(
+    '为 ' + name + ' 绑定 Steam（粘贴 17 位 Steam64 ID 或 steamcommunity.com 个人主页链接；留空保存即解绑）：',
+    '',
+  )
+  if (raw === null) return
+  change('steam', name, { steamId: raw.trim() })
 }
 
 const eventLabels = { knock: '击倒', kill: '淘汰', revive: '扶起' }
@@ -808,7 +878,7 @@ $('dates').addEventListener('keydown', (event) => {
 })
 document.addEventListener('click', (e) => {
   if (!$('dates').contains(e.target)) $('dates').open = false
-  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],button')
+  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],[data-steam],button')
   if (!item) return
   const target = item.closest('[data-member]') || item
   const d = target.dataset
@@ -823,6 +893,7 @@ document.addEventListener('click', (e) => {
       '指标说明',
       '<p>默认合计标准匹配和排位。自定义房间、街机各自统计。场均伤害为所选范围的总伤害除以对局数，分均伤害（每分钟伤害）为总伤害除以总生存分钟数。</p><p>各项按当前筛选范围内的小队最高值归一化。伤害、击杀、助攻、生存按场均计算，爆头率为爆头击杀占比。好友平均取有对局的成员均值，含当前玩家。</p><p>K/D 为总击杀除以死亡次数。团队淘汰赛按事件逐次计算死亡，事件缺失时显示横线。无死亡时显示击杀数。</p>',
     )
+  if (d.steam !== undefined) return bindSteamMember(Number(d.steam))
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
   if (d.match) return detail(d.match)
   if (d.member !== undefined) {
@@ -862,9 +933,28 @@ window.addEventListener('hashchange', () => {
   render()
   window.scrollTo(0, 0)
 })
+async function refreshPresence() {
+  if (!data || document.hidden) return
+  if (!data.presence?.some((item) => item?.bound)) return
+  try {
+    const result = await request(null, '', '?presence=1')
+    if (Array.isArray(result.presence)) {
+      data.presence = result.presence
+      if (tab === 'team') teamView.update(data)
+      else render()
+    }
+  } catch {
+    // Presence refresh is best-effort.
+  }
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) maybeAutoSync()
+  if (!document.hidden) {
+    maybeAutoSync()
+    refreshPresence()
+  }
 })
 setInterval(maybeAutoSync, 60 * 1000)
+setInterval(refreshPresence, 60 * 1000)
 render()
 refresh('load').then(maybeAutoSync)
