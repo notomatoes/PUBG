@@ -41,6 +41,7 @@ function loadState() {
     balance: false,
     groups: [],
     configOpen: false,
+    mapPoolOpen: false,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
@@ -56,6 +57,7 @@ function loadState() {
       balance: Boolean(saved.balance),
       groups: Array.isArray(saved.groups) ? saved.groups : [],
       configOpen: Boolean(saved.configOpen),
+      mapPoolOpen: Boolean(saved.mapPoolOpen),
     }
   } catch {
     return defaults
@@ -374,95 +376,8 @@ export function createTeamView({ toast }) {
     )
   }
 
-  function mainStageMarkup() {
-    const info = activeMap()
-    const roster = selectedRoster()
-    const ruleText =
-      (state.splitMode === 'teams' ? state.splitValue + ' 队' : '每队 ' + state.splitValue + ' 人') +
-      ' · ' +
-      (state.balance ? '自定义均伤均衡' : '纯随机')
-    const statusLabel = rolling ? '抽取中' : state.rolledMap ? '已随机选中' : '当前预览'
-
-    return (
-      '<section class="card unified-stage">' +
-      '<div class="action-bar">' +
-      '<div class="action-buttons">' +
-      '<button type="button" class="primary action-main" id="roll-teams">' +
-      icons.dice +
-      (state.groups.length ? '重新洗牌' : '开始随机分组') +
-      '</button>' +
-      '<button type="button" class="solid-action" id="roll-map"' +
-      (rolling ? ' disabled' : '') +
-      '>' +
-      icons.map +
-      '随机选地图</button>' +
-      '<button type="button" class="solid-action" id="roll-all">' +
-      icons.spark +
-      '抽图 + 分组</button>' +
-      '<button type="button" class="solid-action" id="copy-teams"' +
-      (state.groups.length ? '' : ' disabled') +
-      '>' +
-      icons.copy +
-      '复制结果</button>' +
-      '</div>' +
-      '<div class="status-pills">' +
-      '<span class="count-pill">' +
-      ruleText +
-      '</span>' +
-      '<span class="count-pill">已选 ' +
-      roster.length +
-      ' 人</span>' +
-      '<span class="count-pill" id="map-pool-count">池中 ' +
-      state.mapPool.length +
-      ' 张</span>' +
-      '</div>' +
-      '</div>' +
-      '<div class="unified-body">' +
-      '<div class="unified-left">' +
-      '<div class="teams-result">' +
-      teamsResultMarkup() +
-      '</div>' +
-      rosterSectionMarkup() +
-      '</div>' +
-      '<div class="map-preview' +
-      (rolling ? ' rolling' : '') +
-      (justPicked ? ' just-picked' : '') +
-      '">' +
-      '<div class="map-preview-frame" id="team-map-frame">' +
-      previewMediaMarkup(info, true) +
-      '</div>' +
-      '<footer class="map-preview-bar">' +
-      '<div class="map-title-row">' +
-      '<strong id="team-map-name">' +
-      escape(info.name) +
-      '</strong>' +
-      '<span id="team-map-en">' +
-      escape((info.en || info.id).toUpperCase()) +
-      '</span>' +
-      '</div>' +
-      '<div class="map-badges">' +
-      '<span class="map-mode">FPP 自定义</span>' +
-      '<span class="map-size" id="team-map-size">' +
-      escape(info.size) +
-      '</span>' +
-      '<span class="map-status" id="team-map-status">' +
-      statusLabel +
-      '</span>' +
-      '</div>' +
-      '</footer>' +
-      '</div>' +
-      '</div>' +
-      '</section>'
-    )
-  }
-
-  function configDrawerMarkup() {
+  function mapPoolPanelMarkup() {
     const list = catalogMaps()
-    const roster = selectedRoster()
-    const ratedCount = roster.filter((p) => p.rating != null).length
-    const canBalance = ratedCount >= 2
-    const balanceOn = state.balance && canBalance
-    const presets = state.splitMode === 'teams' ? [2, 3, 4, 5] : [1, 2, 3, 4]
     const poolSet = new Set(state.mapPool)
     const activeId = activeMap().id
     const mapPresets = [
@@ -473,16 +388,6 @@ export function createTeamView({ toast }) {
       ['all', '全选'],
       ['none', '清空'],
     ]
-    const summaryText =
-      (state.splitMode === 'teams' ? state.splitValue + ' 队' : '每队 ' + state.splitValue + ' 人') +
-      ' · ' +
-      (balanceOn ? '自定义均伤均衡' : '纯随机') +
-      ' · 池中 ' +
-      state.mapPool.length +
-      ' / ' +
-      list.length +
-      ' 张'
-
     const tiles = list
       .map((m) => {
         const active = m.id === activeId
@@ -521,6 +426,142 @@ export function createTeamView({ toast }) {
         )
       })
       .join('')
+    return (
+      '<div class="map-pool-drawer" id="map-pool-drawer"' +
+      (state.mapPoolOpen ? '' : ' hidden') +
+      '>' +
+      '<div class="subhead">' +
+      '<span>FPP 地图池 · ' +
+      state.mapPool.length +
+      ' / ' +
+      list.length +
+      '</span>' +
+      '<div class="preset-row" role="group" aria-label="快捷地图池">' +
+      mapPresets
+        .map(
+          ([key, label]) =>
+            '<button type="button" class="solid-btn" data-map-preset="' +
+            key +
+            '" aria-pressed="' +
+            sameIds(state.mapPool, presetIds(key)) +
+            '">' +
+            label +
+            '</button>',
+        )
+        .join('') +
+      '</div>' +
+      '</div>' +
+      '<div class="map-grid">' +
+      tiles +
+      '</div>' +
+      '</div>'
+    )
+  }
+
+  function mainStageMarkup() {
+    const info = activeMap()
+    const roster = selectedRoster()
+    const ratedCount = roster.filter((p) => p.rating != null).length
+    const canBalance = ratedCount >= 2
+    const balanceOn = state.balance && canBalance
+    const ruleText =
+      (state.splitMode === 'teams' ? state.splitValue + ' 队' : '每队 ' + state.splitValue + ' 人') +
+      ' · ' +
+      (balanceOn ? '自定义均伤均衡' : '纯随机')
+    const statusLabel = rolling ? '抽取中' : state.rolledMap ? '已随机选中' : '当前预览'
+
+    return (
+      '<section class="card unified-stage">' +
+      '<div class="action-bar">' +
+      '<div class="action-buttons">' +
+      '<button type="button" class="primary action-main" id="roll-teams">' +
+      icons.dice +
+      (state.groups.length ? '重新洗牌' : '开始随机分组') +
+      '</button>' +
+      '<button type="button" class="solid-action" id="roll-map"' +
+      (rolling ? ' disabled' : '') +
+      '>' +
+      icons.map +
+      '随机选地图</button>' +
+      '<button type="button" class="solid-action" id="roll-all">' +
+      icons.spark +
+      '抽图 + 分组</button>' +
+      '<button type="button" class="toggle-btn" id="balance-toggle" aria-pressed="' +
+      balanceOn +
+      '"' +
+      (canBalance ? '' : ' disabled title="需至少 2 名已选成员有自定义对局记录"') +
+      '>' +
+      icons.balance +
+      '按自定义均伤均衡</button>' +
+      '<button type="button" class="solid-action" id="copy-teams"' +
+      (state.groups.length ? '' : ' disabled') +
+      '>' +
+      icons.copy +
+      '复制结果</button>' +
+      '</div>' +
+      '<div class="status-pills">' +
+      '<span class="count-pill">' +
+      ruleText +
+      '</span>' +
+      '<span class="count-pill">已选 ' +
+      roster.length +
+      ' 人</span>' +
+      '<span class="count-pill" id="map-pool-count">池中 ' +
+      state.mapPool.length +
+      ' 张</span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="unified-body">' +
+      '<div class="unified-left">' +
+      '<div class="teams-result">' +
+      teamsResultMarkup() +
+      '</div>' +
+      rosterSectionMarkup() +
+      '</div>' +
+      '<div class="map-preview' +
+      (rolling ? ' rolling' : '') +
+      (justPicked ? ' just-picked' : '') +
+      '">' +
+      '<div class="map-preview-frame" id="team-map-frame">' +
+      previewMediaMarkup(info, true) +
+      '</div>' +
+      '<footer class="map-preview-bar">' +
+      '<div class="map-preview-meta">' +
+      '<div class="map-title-row">' +
+      '<strong id="team-map-name">' +
+      escape(info.name) +
+      '</strong>' +
+      '<span id="team-map-en">' +
+      escape((info.en || info.id).toUpperCase()) +
+      '</span>' +
+      '</div>' +
+      '<div class="map-badges">' +
+      '<span class="map-mode">FPP 自定义</span>' +
+      '<span class="map-size" id="team-map-size">' +
+      escape(info.size) +
+      '</span>' +
+      '<span class="map-status" id="team-map-status">' +
+      statusLabel +
+      '</span>' +
+      '</div>' +
+      '</div>' +
+      '<button type="button" class="solid-btn pool-expand-btn" id="toggle-map-pool" aria-expanded="' +
+      state.mapPoolOpen +
+      '" aria-controls="map-pool-drawer">' +
+      '切换地图池' +
+      icons.down +
+      '</button>' +
+      '</footer>' +
+      '</div>' +
+      '</div>' +
+      mapPoolPanelMarkup() +
+      '</section>'
+    )
+  }
+
+  function configDrawerMarkup() {
+    const presets = state.splitMode === 'teams' ? [2, 3, 4, 5] : [1, 2, 3, 4]
+    const summaryText = state.splitMode === 'teams' ? state.splitValue + ' 队' : '每队 ' + state.splitValue + ' 人'
 
     return (
       '<details class="card config-drawer" id="config-drawer"' +
@@ -529,7 +570,7 @@ export function createTeamView({ toast }) {
       '<summary>' +
       '<span class="drawer-title">' +
       icons.sliders +
-      '分组规则与地图池</span>' +
+      '分组规则</span>' +
       '<span class="drawer-meta">' +
       '<span class="count-pill">' +
       summaryText +
@@ -539,7 +580,6 @@ export function createTeamView({ toast }) {
       '</summary>' +
       '<div class="drawer-body">' +
       '<div class="config-block">' +
-      '<div class="subhead"><span>分组规则</span><small>均伤仅统计自定义模式对局</small></div>' +
       '<div class="groups-controls">' +
       '<div class="segmented" role="group" aria-label="分组方式">' +
       '<button type="button" class="solid-btn" data-split-mode="teams" aria-pressed="' +
@@ -566,35 +606,6 @@ export function createTeamView({ toast }) {
       state.splitValue +
       '" aria-label="自定义数量" />' +
       '</div>' +
-      '<button type="button" class="toggle-btn" id="balance-toggle" aria-pressed="' +
-      balanceOn +
-      '"' +
-      (canBalance ? '' : ' disabled title="需至少 2 名已选成员有自定义对局记录"') +
-      '>' +
-      icons.balance +
-      '按自定义均伤均衡</button>' +
-      '</div>' +
-      '</div>' +
-      '<div class="config-block">' +
-      '<div class="subhead">' +
-      '<span>FPP 地图池</span>' +
-      '<div class="preset-row" role="group" aria-label="快捷地图池">' +
-      mapPresets
-        .map(
-          ([key, label]) =>
-            '<button type="button" class="solid-btn" data-map-preset="' +
-            key +
-            '" aria-pressed="' +
-            sameIds(state.mapPool, presetIds(key)) +
-            '">' +
-            label +
-            '</button>',
-        )
-        .join('') +
-      '</div>' +
-      '</div>' +
-      '<div class="map-grid">' +
-      tiles +
       '</div>' +
       '</div>' +
       '</div>' +
@@ -773,6 +784,13 @@ export function createTeamView({ toast }) {
     drawer?.addEventListener('toggle', () => {
       state.configOpen = drawer.open
       saveState(state)
+    })
+    root.querySelector('#toggle-map-pool')?.addEventListener('click', (e) => {
+      state.mapPoolOpen = !state.mapPoolOpen
+      saveState(state)
+      const panel = root.querySelector('#map-pool-drawer')
+      if (panel) panel.hidden = !state.mapPoolOpen
+      e.currentTarget.setAttribute('aria-expanded', state.mapPoolOpen)
     })
     root.querySelector('#guest-form')?.addEventListener('submit', (e) => {
       e.preventDefault()

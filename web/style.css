@@ -1577,6 +1577,37 @@ footer.wrap {
   background: #181b21;
   border-top: 1px solid var(--stroke);
 }
+.map-preview-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pool-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pool-expand-btn svg {
+  transition: transform 0.2s ease;
+}
+.pool-expand-btn[aria-expanded='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #141414;
+}
+.pool-expand-btn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.map-pool-drawer {
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--stroke);
+  background: #15171c;
+  display: grid;
+  gap: 12px;
+}
 .map-title-row {
   display: flex;
   align-items: baseline;
@@ -1817,6 +1848,7 @@ footer.wrap {
   .action-bar,
   .teams-result,
   .roster-inline,
+  .map-pool-drawer,
   .drawer-body,
   .config-drawer summary {
     padding-left: 12px;
