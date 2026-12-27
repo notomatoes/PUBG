@@ -80,17 +80,20 @@ const mapLabel = (m) => escape(resolveMap(m.map).name)
 const hero = document.querySelector('.hero')
 const filtersBar = document.querySelector('.filters')
 const teamView = createTeamView({ toast })
-let data, board, selected, timer
+let data, board, selected, timer, vehicleCache
 let lastCheck = 0
 let syncing = false
 const AUTO_SYNC_MS = 10 * 60 * 1000
 let member = 0,
   opponent = 1,
   sort = 'damage',
+  carSort = 'drive',
+  boardMode = 'stats',
   limit = 10,
   filter = ''
 let tab = 'home'
 let period = 'all'
+const fmtKm = (meters) => (meters >= 1000 ? (meters / 1000).toFixed(1) + ' km' : Math.round(meters) + ' m')
 const modes = {
   battle: '匹配＋排位',
   official: '标准匹配',
@@ -185,6 +188,7 @@ function updateLink() {
 
 function load(next) {
   const first = !data
+  if (next.updated !== data?.updated) vehicleCache = null
   data = next
   const map = $('map').value
   $('map').innerHTML =
@@ -215,7 +219,155 @@ function value(row, key) {
   return number(row[key], key === 'kd' ? 2 : key === 'avg' ? 1 : 0)
 }
 
-function ranking() {
+function vehicleBoardRows(matches) {
+  const games = vehicleCache || {}
+  return data.members.map((_, i) => {
+    const cars = new Map()
+    let drive = 0
+    let ride = 0
+    let trips = 0
+    let drives = 0
+    let maxSpeed = 0
+    let avgRideSum = 0
+    let count = 0
+    let tracked = 0
+    for (const m of matches) {
+      const player = m.players.find((p) => p.member === i)
+      if (!player) continue
+      count++
+      avgRideSum += player.ride || 0
+      const vMap = games[m.id]?.[i]
+      if (!vMap) continue
+      tracked++
+      for (const [name, v] of Object.entries(vMap)) {
+        const entry = cars.get(name) ?? { drive: 0, ride: 0, trips: 0 }
+        entry.drive += v.drive || 0
+        entry.ride += v.ride || 0
+        entry.trips += v.trips || 0
+        cars.set(name, entry)
+        drive += v.drive || 0
+        ride += v.ride || 0
+        drives += v.drives || 0
+        trips += v.trips || 0
+        if ((v.maxSpeed || 0) > maxSpeed) maxSpeed = v.maxSpeed
+      }
+    }
+    const topCar = [...cars.entries()].sort((a, b) => b[1].drive - a[1].drive || b[1].trips - a[1].trips)[0]?.[0] || '—'
+    const totalDist = drive + ride
+    return {
+      member: i,
+      count,
+      tracked,
+      drive,
+      ride,
+      driveRate: totalDist > 0 ? (drive * 100) / totalDist : 0,
+      avgRide: count > 0 ? avgRideSum / count : 0,
+      maxSpeed,
+      topCar,
+      trips,
+      drives,
+    }
+  })
+}
+
+async function ensureVehicles() {
+  if (vehicleCache) return
+  try {
+    const result = await request(null, '', '?vehicles=1')
+    vehicleCache = result.games || {}
+  } catch {
+    vehicleCache = null
+    toast('载具数据读取失败，请稍后重试')
+    return
+  }
+  if (tab === 'home' && boardMode === 'vehicles') render()
+}
+
+function ranking(matches) {
+  const switchBar =
+    '<div class="board-switch"><button type="button" data-board="stats" aria-pressed="' +
+    (boardMode === 'stats') +
+    '">战绩榜</button><button type="button" data-board="vehicles" aria-pressed="' +
+    (boardMode === 'vehicles') +
+    '">开车榜</button></div>'
+  if (boardMode === 'vehicles') {
+    if (!vehicleCache) {
+      return (
+        '<section class="card board"><div class="heading">' +
+        title('trophy', '好友排行榜') +
+        switchBar +
+        '</div><p class="empty">正在读取载具统计…</p></section>'
+      )
+    }
+    const carColumns = {
+      drive: '驾驶里程',
+      ride: '乘车里程',
+      driveRate: '驾驶占比',
+      avgRide: '场均载具',
+      maxSpeed: '最高车速',
+    }
+    const rowsData = vehicleBoardRows(matches)
+    const sorted = [...rowsData].sort((a, b) => (b[carSort] || 0) - (a[carSort] || 0) || b.avgRide - a.avgRide)
+    const heading =
+      Object.entries(carColumns)
+        .map(
+          ([key, name]) =>
+            '<th><button data-car-sort="' +
+            key +
+            '" class="' +
+            (key === carSort ? 'active' : '') +
+            '">' +
+            name +
+            (key === carSort ? ' ↓' : '') +
+            '</button></th>',
+        )
+        .join('') + '<th>常开车</th>'
+    const rows = sorted
+      .map((row, i) => {
+        const n = row.member
+        const showVal = (k) => {
+          if (!row.count) return '—'
+          if (k === 'avgRide') return fmtKm(row.avgRide)
+          if (!row.tracked) return '—'
+          if (k === 'drive' || k === 'ride') return fmtKm(row[k])
+          if (k === 'driveRate') return number(row.driveRate, 0) + '%'
+          return row.maxSpeed ? row.maxSpeed + ' km/h' : '—'
+        }
+        return (
+          '<tr data-member="' +
+          n +
+          '" class="' +
+          (member === n ? 'selected' : '') +
+          '"><td><span class="rank r' +
+          i +
+          '">' +
+          (row.count ? i + 1 : '–') +
+          '</span></td><td><button class="player">' +
+          faceWithStatus(n) +
+          '<span class="player-name">' +
+          escape(data.members[n]) +
+          presenceTag(n) +
+          '</span></button></td>' +
+          Object.keys(carColumns)
+            .map((k) => '<td class="' + (carSort === k ? 'accent' : '') + '">' + showVal(k) + '</td>')
+            .join('') +
+          '<td class="top-car">' +
+          escape(row.tracked ? row.topCar : '—') +
+          '</td></tr>'
+        )
+      })
+      .join('')
+    return (
+      '<section class="card board"><div class="heading">' +
+      title('trophy', '好友排行榜') +
+      switchBar +
+      '</div><div class="scroll"><table><thead><tr><th>#</th><th>玩家</th>' +
+      heading +
+      '</tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div></section>'
+    )
+  }
   const score = (row) => (row.count && Number.isFinite(row[sort]) ? row[sort] : -1)
   const sorted = [...board].sort((a, b) => score(b) - score(a) || b.kills - a.kills)
   const heading = Object.entries(columns)
@@ -259,9 +411,8 @@ function ranking() {
   return (
     '<section class="card board"><div class="heading">' +
     title('trophy', '好友排行榜') +
-    '<small>' +
-    data.members.length +
-    ' 名成员</small></div><div class="scroll"><table><thead><tr><th>#</th><th>玩家</th>' +
+    switchBar +
+    '</div><div class="scroll"><table><thead><tr><th>#</th><th>玩家</th>' +
     heading +
     '</tr></thead><tbody>' +
     rows +
@@ -493,7 +644,7 @@ function render() {
   const upper =
     tab === 'history'
       ? ''
-      : '<div class="layout">' + (comparing ? compareView() : ranking()) + radar(selected.count) + '</div>'
+      : '<div class="layout">' + (comparing ? compareView() : ranking(matches)) + radar(selected.count) + '</div>'
   const profile = tab === 'compare' ? '<div id="player-profile"></div>' : ''
   $('content').innerHTML = upper + profile + history(rows)
   const chart = document.querySelector('.radar')
@@ -675,6 +826,7 @@ async function detail(id) {
         <div class="scroll"><table><thead><tr>${columns.map((c) => '<th>' + c + '</th>').join('')}</tr></thead>
           <tbody>${scores}</tbody></table></div>
         <div class="metrics">${grid}</div>
+        <div class="vehicle-summary" id="match-vehicles" hidden></div>
       </section>
       <div class="battle-layout"><section class="card" id="log">正在读取事件…</section></div>
     </article>`
@@ -692,6 +844,28 @@ async function detail(id) {
     log.before(container)
     const players = [p, ...m.players.filter((other) => other !== p && other.team === p.team)]
     showRoutes(container, map, players, () => request(null, null, query + '&team=' + encodeURIComponent(p.team)), events)
+    request(null, '', '?profile=' + encodeURIComponent(p.name))
+      .then((res) => {
+        const el = $('match-vehicles')
+        if (!el?.isConnected) return
+        const cars = Object.entries(res.games?.[id]?.mine?.vehicles || {})
+          .sort((a, b) => b[1].drive + b[1].ride - (a[1].drive + a[1].ride))
+        if (!cars.length) return
+        el.innerHTML =
+          '<span>本局载具</span>' +
+          cars
+            .slice(0, 4)
+            .map(([name, v]) => {
+              const parts = []
+              if (v.drive) parts.push('驾 ' + fmtKm(v.drive))
+              if (v.ride) parts.push('乘 ' + fmtKm(v.ride))
+              if (v.maxSpeed) parts.push(v.maxSpeed + ' km/h')
+              return `<b>${escape(name)} <small>${parts.join(' · ')}</small></b>`
+            })
+            .join('')
+        el.hidden = false
+      })
+      .catch(() => {})
   }
   try {
     const timeline = await request(null, null, query + '&detail=1')
@@ -743,7 +917,7 @@ document.addEventListener('click', (e) => {
   const menu = document.querySelector('.radar-select[open]')
   if (menu && !menu.contains(e.target)) menu.open = false
   if (!$('dates').contains(e.target)) $('dates').open = false
-  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],[data-steam],button')
+  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-car-sort],[data-board],[data-match],[data-remove],[data-steam],button')
   if (!item) return
   const target = item.closest('[data-member]') || item
   const d = target.dataset
@@ -774,7 +948,11 @@ document.addEventListener('click', (e) => {
   } else if (d.type !== undefined) {
     filter = d.type
     limit = 10
-  } else if (d.sort) sort = d.sort
+  } else if (d.board) {
+    boardMode = d.board
+    if (boardMode === 'vehicles') ensureVehicles()
+  } else if (d.carSort) carSort = d.carSort
+  else if (d.sort) sort = d.sort
   else if (item.id === 'more') limit += 20
   else return
   render()

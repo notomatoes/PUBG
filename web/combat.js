@@ -3,12 +3,14 @@ import { combatStats, filterEvents } from './stats.js'
 const labels = { key: '关键事件', kill: '淘汰', knock: '击倒', revive: '救援', damage: '伤害' }
 const symbols = { kill: '×', knock: '↓', revive: '+', damage: '•' }
 const tones = { kill: '#ff937e', knock: '#81caff', revive: '#82e9b1', damage: '#ffd469' }
+const nonWeaponPattern = /^(Player(Male|Female)|None|Uaz|Dacia|Buggy|BP_|Boat|Pickup|Mirado|Motorbike|Dirtbike|Motorglider|BRDM|Bicycle|Van)/i
 
 export function combatView(root, match, player, escape, clock) {
   const friends = match.players.filter((p) => p.member != null).sort((a, b) => a.member - b.member)
   const names = new Set()
   let kind = 'key'
   let weapon = ''
+  let showWeapons = false
   let timeline = []
   let visible = []
   let selected = null
@@ -103,6 +105,16 @@ export function combatView(root, match, player, escape, clock) {
     for (const button of root.querySelectorAll('[data-kind]')) {
       button.setAttribute('aria-pressed', kind === button.dataset.kind)
     }
+    for (const button of root.querySelectorAll('[data-weapon]')) {
+      button.setAttribute('aria-pressed', weapon === button.dataset.weapon)
+    }
+    const weaponToggle = find('#toggle-weapon-filter')
+    const weaponBar = find('.weapon-chips')
+    if (weaponToggle && weaponBar) {
+      weaponToggle.setAttribute('aria-expanded', showWeapons)
+      weaponToggle.textContent = weapon ? '武器 · ' + weapon : '按武器筛'
+      weaponBar.hidden = !showWeapons
+    }
     const legacy = timeline.some((row) => !row.kind)
     find('.combat-summary').innerHTML = [...names]
       .map((name) => {
@@ -124,29 +136,37 @@ export function combatView(root, match, player, escape, clock) {
 
   function mount(events) {
     timeline = events
-    const weapons = [...new Set(events.map((event) => event.weapon).filter(Boolean))].sort()
+    const weapons = [...new Set(events.map((event) => event.weapon).filter((w) => w && !nonWeaponPattern.test(w)))].sort()
     const kinds = Object.keys(labels).filter(
       (key) => key === 'key' || events.some((e) => (e.kind ?? 'kill') === key),
     )
-    root.innerHTML = `<div class="heading"><h2>战斗记录 <small class="event-count"></small></h2>
-      <select aria-label="按武器筛选"><option value="">全部武器</option>${weapons
-        .map((w) => `<option>${escape(w)}</option>`)
-        .join('')}</select></div>
+    const weaponToggle =
+      weapons.length > 1
+        ? '<button type="button" id="toggle-weapon-filter" aria-expanded="false">按武器筛</button>'
+        : ''
+    const weaponChips =
+      weapons.length > 1
+        ? `<div class="tags weapon-chips" hidden><button type="button" data-weapon="">全部</button>${weapons
+            .map((w) => `<button type="button" data-weapon="${escape(w)}">${escape(w)}</button>`)
+            .join('')}</div>`
+        : ''
+    root.innerHTML = `<div class="heading"><h2>战斗记录 <small class="event-count"></small></h2>${weaponToggle}</div>
       <div class="fight-filters"><div class="tags"><button data-friend="all">全部</button>
       ${friends.map((p, i) => `<button data-friend="${i}">${escape(p.name)}</button>`).join('')}</div>
       <div class="combat-summary"></div><div class="tags">${kinds
         .map((key) => `<button data-kind="${key}">${labels[key]}</button>`)
-        .join('')}</div></div><div class="events"></div>`
-    find('select').onchange = (e) => {
-      weapon = e.target.value
-      draw()
-    }
+        .join('')}</div>${weaponChips}</div><div class="events"></div>`
     root.onclick = (e) => {
       const button = e.target.closest('button')
       if (!button) return
+      if (button.id === 'toggle-weapon-filter') {
+        showWeapons = !showWeapons
+        return draw()
+      }
       const data = button.dataset
       if (data.event != null) return pick(data.event, true)
-      if (data.kind) kind = data.kind
+      if (data.weapon !== undefined) weapon = data.weapon
+      else if (data.kind) kind = data.kind
       else if (data.friend === 'all') names.clear()
       else if (data.friend != null) {
         const name = friends[data.friend].name

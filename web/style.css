@@ -455,6 +455,7 @@ select,
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(332px, 1fr);
   gap: 20px;
+  align-items: start;
 }
 .card,
 dialog {
@@ -2250,7 +2251,86 @@ footer.wrap {
 .battle-layout { align-items: start; }
 #log:only-child { grid-column: 1 / -1; }
 #log select { max-width: 48%; }
-.fight-filters { padding: 2px 14px; border-bottom: 1px solid var(--stroke); }
+.board-switch,
+.tab-switch {
+  display: inline-flex;
+  background: #131518;
+  padding: 3px;
+  border-radius: 4px;
+  gap: 3px;
+}
+.board-switch button,
+.tab-switch button {
+  padding: 5px 11px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b8bcc4;
+  white-space: nowrap;
+}
+.board-switch button[aria-pressed='true'],
+.tab-switch button[aria-pressed='true'] {
+  background: var(--gold);
+  color: #141414;
+  font-weight: 700;
+}
+.top-car {
+  font: 600 13px/1.2 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: #dfe3ea;
+}
+.sub-metrics {
+  padding: 10px 16px 0;
+}
+.sub-metrics .tags {
+  margin: 0;
+}
+.vehicle-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid #ffffff10;
+  font-size: 13px;
+}
+.vehicle-summary > span {
+  color: var(--muted);
+  margin-right: 4px;
+}
+.vehicle-summary b {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 3px;
+  background: #23262e;
+  color: #f3f5f8;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vehicle-summary small {
+  color: var(--gold);
+  font-weight: 600;
+}
+#toggle-weapon-filter {
+  padding: 5px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--stroke);
+  background: #20232a;
+  color: #d4d8e0;
+  font-size: 12px;
+  font-weight: 600;
+}
+#toggle-weapon-filter[aria-expanded='true'] {
+  border-color: var(--gold);
+  background: #332d20;
+  color: var(--gold);
+}
+.weapon-chips {
+  padding-top: 2px;
+  border-top: 1px solid #ffffff0f;
+}
+#log .fight-filters { padding: 4px 14px 8px; border-bottom: 1px solid var(--stroke); }
 .event-count { font-size: 12px; font-weight: 400; }
 .events { max-height: min(650px, 78dvh); overflow: auto; scrollbar-width: thin; }
 .fight {

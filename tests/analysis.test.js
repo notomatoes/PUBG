@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeReplay, countDeaths } from '../lib/replay.js'
+import { analyzeReplay, countDeaths, vehicleName } from '../lib/replay.js'
 import { saveTimelines } from '../lib/store.js'
 import { combatStats, mapInfo } from '../web/stats.js'
-import { dwellSamples, weaponStats } from '../web/profile.js'
+import { dwellSamples, vehicleStats, weaponStats } from '../web/profile.js'
 import { locations } from '../web/locations.js'
 import { measure } from '../web/tactical.js'
 
@@ -99,4 +99,52 @@ test('resource coordinates are in bounds for their own maps', () => {
       assert.ok(points.every(([x, y]) => x >= 0 && x <= extent && y >= 0 && y <= extent))
     }
   }
+})
+
+test('vehicle extraction separates driver vs passenger distance, top speed, and skips aircraft/mortar', () => {
+  assert.equal(vehicleName({ vehicleType: 'TransportAircraft', vehicleId: 'DummyTransportAircraft_C' }), '')
+  assert.equal(vehicleName({ vehicleType: 'EmergencyPickup', vehicleId: 'BP_EmergencyPickupVehicle_C' }), '')
+  assert.equal(vehicleName({ vehicleType: 'Mortar', vehicleId: 'MortarPawn_C' }), '')
+  assert.equal(vehicleName({ vehicleType: 'WheeledVehicle', vehicleId: 'Dacia_A_03_v2_Esports_C' }), '达西亚轿车')
+  assert.equal(vehicleName({ vehicleType: 'WheeledVehicle', vehicleId: 'BP_FlyingSpur_LGD_C' }), '宾利飞驰')
+  const events = [
+    event(30, 'LogVehicleLeave', {
+      character: player,
+      vehicle: { vehicleType: 'WheeledVehicle', vehicleId: 'Dacia_A_03_v2_Esports_C' },
+      seatIndex: 0,
+      rideDistance: 1825.4,
+      maxSpeed: 142.3,
+    }),
+    event(60, 'LogVehicleLeave', {
+      character: player,
+      vehicle: { vehicleType: 'WheeledVehicle', vehicleId: 'Dacia_A_02_v2_C' },
+      seatIndex: 1,
+      rideDistance: 500,
+      maxSpeed: 120,
+    }),
+    event(80, 'LogVehicleLeave', {
+      character: player,
+      vehicle: { vehicleType: 'TransportAircraft', vehicleId: 'DummyTransportAircraft_C' },
+      seatIndex: 0,
+      rideDistance: 9000,
+      maxSpeed: 300,
+    }),
+  ]
+  const data = analyzeReplay(events, match)
+  assert.deepEqual(data.profiles.a.vehicles['达西亚轿车'], {
+    drive: 1825,
+    ride: 500,
+    drives: 1,
+    trips: 2,
+    maxSpeed: 142,
+  })
+  const agg = vehicleStats([data.profiles.a.vehicles, data.profiles.a.vehicles])
+  assert.deepEqual(agg.get('达西亚轿车'), {
+    games: 2,
+    drive: 3650,
+    ride: 1000,
+    drives: 2,
+    trips: 4,
+    maxSpeed: 142,
+  })
 })

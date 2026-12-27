@@ -39,7 +39,7 @@ async function view(state, forcePresence = false) {
 // Preview deployments can read the public scoreboard without production credentials.
 async function preview(res, params) {
   const url = new URL('https://pubg.huopijiu.com/api/sync')
-  for (const key of ['match', 'team', 'detail', 'presence', 'profile', 'vs']) {
+  for (const key of ['match', 'team', 'detail', 'presence', 'profile', 'vs', 'vehicles']) {
     if (params.has(key)) url.searchParams.set(key, params.get(key))
   }
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
@@ -62,6 +62,23 @@ export default async function handler(req, res) {
       return await preview(res, params)
     }
     const { state, etag } = await load()
+    if (req.method === 'GET' && params.get('vehicles') === '1') {
+      const index = await readProfiles()
+      const games = {}
+      for (const match of state.matches) {
+        const profiles = index[match.id]
+        if (!profiles) continue
+        const roster = matchRoster(match, state.members)
+        const row = {}
+        roster.forEach((player, i) => {
+          if (player.member == null) return
+          const vehicles = profiles[match.players[i].id]?.vehicles
+          if (vehicles && Object.keys(vehicles).length) row[player.member] = vehicles
+        })
+        if (Object.keys(row).length) games[match.id] = row
+      }
+      return res.json({ games })
+    }
     if (req.method === 'GET' && params.has('profile')) {
       const names = [params.get('profile'), params.get('vs')]
       const members = names.map((name) => state.members.findIndex((p) => p.name === name))
@@ -76,7 +93,12 @@ export default async function handler(req, res) {
           const i = roster.findIndex((p) => p.member === member)
           return i < 0 ? null : profiles[match.players[i].id]
         })
-        if (mine || other) games[match.id] = { mine, other: other?.guns }
+        if (mine || other) {
+          games[match.id] = {
+            mine,
+            other: other ? { guns: other.guns, vehicles: other.vehicles } : undefined,
+          }
+        }
       }
       return res.json({ games })
     }
@@ -153,6 +175,18 @@ export default async function handler(req, res) {
             }
             target.aliases = [...(target.aliases || []), { id: added.id, name: added.attributes.name }]
           }
+        } else if (action === 'backfill') {
+          const index = await readProfiles()
+          const cutoff = Date.now() - 14 * 86400000
+          const limit = Math.min(40, Math.max(1, Number(req.body?.limit) || 20))
+          const missing = state.matches.filter((m) => {
+            if (Date.parse(m.date) < cutoff || !routeMap(m)) return false
+            const prof = index[m.id]
+            return !prof || Object.values(prof).some((p) => !p?.vehicles)
+          })
+          const targets = missing.slice(0, limit)
+          if (targets.length) await saveTimelines(targets, deadline)
+          return res.json({ processed: targets.length, remaining: Math.max(0, missing.length - targets.length) })
         } else throw new ApiError(400, '未知操作')
       }
       if (action === 'remove' || action === 'steam') {

@@ -15,52 +15,150 @@ export function weaponStats(games) {
   return totals
 }
 
-function weapons(root, rows, names, escape) {
-  const games = [rows.map((r) => r.mine?.guns).filter(Boolean), rows.map((r) => r.other).filter(Boolean)]
-  const stats = games.map(weaponStats)
-  const guns = [...new Set(stats.flatMap((s) => [...s.keys()]))]
-  if (!guns.length) {
-    root.innerHTML = '<p class="empty">暂无枪械记录</p>'
-    return
+export function vehicleStats(games) {
+  const totals = new Map()
+  for (const vehicles of games) {
+    for (const [name, v] of Object.entries(vehicles)) {
+      const row = totals.get(name) ?? { games: 0, drive: 0, ride: 0, drives: 0, trips: 0, maxSpeed: 0 }
+      row.games++
+      row.drive += v.drive || 0
+      row.ride += v.ride || 0
+      row.drives += v.drives || 0
+      row.trips += v.trips || 0
+      if ((v.maxSpeed || 0) > row.maxSpeed) row.maxSpeed = v.maxSpeed
+      totals.set(name, row)
+    }
   }
-  let metric = 'games'
+  return totals
+}
+
+const fmtKm = (meters) => (meters >= 1000 ? (meters / 1000).toFixed(1) + ' km' : Math.round(meters) + ' m')
+
+function arsenalCard(root, rows, names, escape) {
+  let tab = 'guns'
+  let gunMetric = 'games'
+  let carMetric = 'drive'
   let expanded = false
-  root.innerHTML = `<div class="heading"><h2>常用枪械</h2>
-    <div class="tags"><button data-stat="games">使用率</button><button data-stat="kills">击杀</button>
-    <button data-stat="damage">伤害</button></div></div>
-    <div class="gun-legend">${names.map((name, i) => `<span>${escape(name)} · ${games[i].length} 局</span>`).join('')}</div>
-    <div class="gun-list"></div><button class="more-guns" ${guns.length <= 6 ? 'hidden' : ''}></button>`
-  const toggle = root.querySelector('.more-guns')
-  function value(name, i) {
-    const total = stats[i].get(name)?.[metric] ?? 0
-    return metric === 'games' ? (total * 100) / (games[i].length || 1) : total
-  }
-  function render() {
-    for (const button of root.querySelectorAll('[data-stat]')) {
-      button.setAttribute('aria-pressed', button.dataset.stat === metric)
+
+  function renderGuns(body) {
+    const games = [rows.map((r) => r.mine?.guns).filter(Boolean), rows.map((r) => r.other?.guns).filter(Boolean)]
+    const stats = games.map(weaponStats)
+    const guns = [...new Set(stats.flatMap((s) => [...s.keys()]))]
+    if (!guns.length) {
+      body.innerHTML = '<p class="empty">暂无枪械记录</p>'
+      return
+    }
+    const metricButtons = [
+      ['games', '使用率'],
+      ['kills', '击杀'],
+      ['damage', '伤害'],
+    ]
+    const value = (name, i) => {
+      const total = stats[i].get(name)?.[gunMetric] ?? 0
+      return gunMetric === 'games' ? (total * 100) / (games[i].length || 1) : total
     }
     guns.sort((a, b) => value(b, 0) - value(a, 0) || value(b, 1) - value(a, 1))
     const max =
-      metric === 'games' ? 100 : Math.max(1, ...guns.flatMap((name) => [value(name, 0), value(name, 1)]))
-    root.querySelector('.gun-list').innerHTML = guns
-      .slice(0, expanded ? guns.length : 6)
-      .map((name) => {
-        const bars = names
-          .map((_, i) => {
-            const n = value(name, i)
-            const text =
-              metric === 'games' ? `${stats[i].get(name)?.games ?? 0} 局 · ${n.toFixed(1)}%` : Math.round(n)
-            return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? text : '—'}</span></div>`
-          })
-          .join('')
-        return `<div class="gun"><b>${escape(name)}</b><div>${bars}</div></div>`
+      gunMetric === 'games' ? 100 : Math.max(1, ...guns.flatMap((name) => [value(name, 0), value(name, 1)]))
+    body.innerHTML = `
+      <div class="sub-metrics"><div class="tags">${metricButtons
+        .map(([k, label]) => `<button data-stat="${k}" aria-pressed="${k === gunMetric}">${label}</button>`)
+        .join('')}</div></div>
+      <div class="gun-legend">${names.map((name, i) => `<span>${escape(name)} · ${games[i].length} 局</span>`).join('')}</div>
+      <div class="gun-list">${guns
+        .slice(0, expanded ? guns.length : 6)
+        .map((name) => {
+          const bars = names
+            .map((_, i) => {
+              const n = value(name, i)
+              const text =
+                gunMetric === 'games' ? `${stats[i].get(name)?.games ?? 0} 局 · ${n.toFixed(1)}%` : Math.round(n)
+              return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? text : '—'}</span></div>`
+            })
+            .join('')
+          return `<div class="gun"><b>${escape(name)}</b><div>${bars}</div></div>`
+        })
+        .join('')}</div>
+      <button class="more-guns" data-expand ${guns.length <= 6 ? 'hidden' : ''}>${
+        expanded ? '收起' : '全部枪械 · ' + guns.length
+      }</button>`
+  }
+
+  function renderVehicles(body) {
+    const games = [
+      rows.map((r) => r.mine?.vehicles).filter((v) => v && Object.keys(v).length),
+      rows.map((r) => r.other?.vehicles).filter((v) => v && Object.keys(v).length),
+    ]
+    const stats = games.map(vehicleStats)
+    const cars = [...new Set(stats.flatMap((s) => [...s.keys()]))]
+    if (!cars.length) {
+      body.innerHTML = '<p class="empty">暂无载具记录</p>'
+      return
+    }
+    const metricButtons = [
+      ['drive', '驾驶里程'],
+      ['ride', '乘车里程'],
+      ['trips', '次数'],
+      ['maxSpeed', '极速'],
+    ]
+    const value = (name, i) => stats[i].get(name)?.[carMetric] ?? 0
+    cars.sort((a, b) => value(b, 0) - value(a, 0) || value(b, 1) - value(a, 1))
+    const max = Math.max(1, ...cars.flatMap((name) => [value(name, 0), value(name, 1)]))
+    const format = (n) => {
+      if (carMetric === 'drive' || carMetric === 'ride') return fmtKm(n)
+      if (carMetric === 'maxSpeed') return n ? Math.round(n) + ' km/h' : '—'
+      return n + ' 次'
+    }
+    const summary = names
+      .map((name, i) => {
+        const list = [...stats[i].values()]
+        const drive = list.reduce((s, v) => s + v.drive, 0)
+        const ride = list.reduce((s, v) => s + v.ride, 0)
+        const top = list.reduce((m, v) => Math.max(m, v.maxSpeed), 0)
+        return `<span>${escape(name)} · 驾 ${fmtKm(drive)} / 乘 ${fmtKm(ride)}${top ? ' · ' + top + ' km/h' : ''}</span>`
       })
       .join('')
-    toggle.textContent = expanded ? '收起' : '全部枪械 · ' + guns.length
+    body.innerHTML = `
+      <div class="sub-metrics"><div class="tags">${metricButtons
+        .map(([k, label]) => `<button data-car-stat="${k}" aria-pressed="${k === carMetric}">${label}</button>`)
+        .join('')}</div></div>
+      <div class="gun-legend">${summary}</div>
+      <div class="gun-list">${cars
+        .slice(0, expanded ? cars.length : 6)
+        .map((name) => {
+          const bars = names
+            .map((_, i) => {
+              const n = value(name, i)
+              return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? format(n) : '—'}</span></div>`
+            })
+            .join('')
+          return `<div class="gun"><b>${escape(name)}</b><div>${bars}</div></div>`
+        })
+        .join('')}</div>
+      <button class="more-guns" data-expand ${cars.length <= 6 ? 'hidden' : ''}>${
+        expanded ? '收起' : '全部载具 · ' + cars.length
+      }</button>`
   }
+
+  function render() {
+    root.innerHTML = `<div class="heading"><h2><span class="tab-switch">
+      <button type="button" data-arsenal="guns" aria-pressed="${tab === 'guns'}">常用枪械</button>
+      <button type="button" data-arsenal="vehicles" aria-pressed="${tab === 'vehicles'}">常用载具</button>
+      </span></h2></div><div class="arsenal-body"></div>`
+    const body = root.querySelector('.arsenal-body')
+    if (tab === 'guns') renderGuns(body)
+    else renderVehicles(body)
+  }
+
   root.onclick = (event) => {
-    if (event.target === toggle) expanded = !expanded
-    else if (event.target.dataset.stat) metric = event.target.dataset.stat
+    const btn = event.target.closest('button')
+    if (!btn) return
+    if (btn.dataset.arsenal) {
+      tab = btn.dataset.arsenal
+      expanded = false
+    } else if (btn.dataset.expand !== undefined) expanded = !expanded
+    else if (btn.dataset.stat) gunMetric = btn.dataset.stat
+    else if (btn.dataset.carStat) carMetric = btn.dataset.carStat
     else return
     render()
   }
@@ -202,5 +300,5 @@ export async function showProfile(root, matches, names, request, escape) {
   const games = matches.map((m) => ({ map: m.map, ...result.games[m.id] }))
   root.innerHTML = '<section class="card heat"></section><section class="card weapons"></section>'
   heatmap(root.querySelector('.heat'), games)
-  weapons(root.querySelector('.weapons'), games, names, escape)
+  arsenalCard(root.querySelector('.weapons'), games, names, escape)
 }
