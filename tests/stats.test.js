@@ -11,12 +11,13 @@ import {
   playerRows,
   presenceLabel,
   resolveMap,
+  routeMap,
   splitGroups,
   stats,
 } from '../web/stats.js'
 import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
 import { parseMatch, sync } from '../lib/pubg.js'
-import { summarize, countDeaths } from '../lib/replay.js'
+import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
@@ -169,6 +170,56 @@ test('telemetry uses match start and converts centimeters to meters', () => {
   assert.deepEqual(summarize(events, { players: [{ id: 'player' }] }), [
     { kind: 'kill', at: 11, from: 'a', to: 'b', weapon: 'AUG', meters: 25, head: true },
   ])
+})
+
+test('only standard and ranked battle royale maps support routes', () => {
+  const game = { ...match, type: 'official', mode: 'duo-fpp' }
+  assert.equal(routeMap(game).extent, 4080)
+  assert.deepEqual(routeMap({ ...game, type: 'competitive', map: 'Baltic_Main' }), {
+    image: '/maps/detail/erangel.webp', name: '艾伦格', extent: 8160,
+  })
+  assert.equal(routeMap({ ...game, map: 'Chimera_Main' }).extent, 3060)
+  assert.equal(routeMap({ ...game, map: 'Summerland_Main' }).extent, 2040)
+  for (const type of ['custom', 'arcade', 'event', 'airoyale']) {
+    assert.equal(extractRoutes([], { ...game, type }), null)
+  }
+  assert.equal(routeMap({ ...game, mode: 'tdm' }), null)
+  assert.equal(routeMap({ ...game, map: 'Unknown_Main' }), null)
+})
+
+test('routes start at landing, include death locations and split on recall and missing samples', () => {
+  const game = { ...match, type: 'competitive', mode: 'squad', players: [{ id: 'a' }, { id: 'b' }] }
+  function position(second, x, y, accountId = 'a', type = 'LogPlayerPosition') {
+    const key = type === 'LogPlayerKillV2' ? 'victim' : 'character'
+    return {
+      _T: type,
+      _D: new Date(now + second * 1000).toISOString(),
+      [key]: { accountId, location: { x, y } },
+    }
+  }
+  const events = [
+    position(-1, 100, 200, 'b'),
+    { _T: 'LogMatchStart', _D: new Date(now).toISOString() },
+    { ...position(2, 1000, 2000, 'b'), vehicle: { vehicleType: 'TransportAircraft' } },
+    position(5, 200, 200),
+    position(6, 200, 200, 'opponent'),
+    position(10, 10000, 20000, 'a', 'LogParachuteLanding'),
+    position(11, 10010, 20003),
+    position(12, 0, 0),
+    position(13, null, 100),
+    position(14, 408001, 1200),
+    position(20, 15500, 23400, 'a', 'LogPlayerKillV2'),
+    position(15, 12375, 22400),
+    position(21, 22222, 33333),
+    position(40, 50500, 60000, 'a', 'LogParachuteLanding'),
+    position(50, 51300, 60000),
+    position(10, 35000, 23000, 'b'),
+    position(60, 35200, 23100, 'b'),
+  ]
+  assert.deepEqual(extractRoutes(events, game), {
+    a: [[[100, 200], [124, 224], [155, 234]], [[505, 600], [513, 600]]],
+    b: [[[350, 230]], [[352, 231]]],
+  })
 })
 
 test('single days and custom ranges use inclusive Beijing dates across year boundaries', () => {

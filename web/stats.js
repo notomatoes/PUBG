@@ -12,20 +12,35 @@ export const mapInfo = {
   Italy_TDM_Main: { name: '意大利小镇', en: 'Italy', image: '/maps/italy.webp', size: 'TDM', pool: 'tdm' },
   PillarCompound_Main: { name: 'Pillar 基地', en: 'Pillar Compound', size: 'TDM', pool: 'tdm' },
   Hacienda_M_Main: { name: '庄园', en: 'Hacienda', size: 'TDM', pool: 'tdm' },
-  Heaven_Main: { name: '褐湾', en: 'Haven', image: '/maps/haven.webp', size: '1×1 km', pool: 'small' },
-  Summerland_Main: { name: '卡拉金', en: 'Karakin', image: '/maps/karakin.webp', size: '2×2 km', pool: 'small' },
-  Chimera_Main: { name: '帕拉莫', en: 'Paramo', image: '/maps/paramo.webp', size: '3×3 km', pool: 'small' },
-  Savage_Main: { name: '萨诺', en: 'Sanhok', image: '/maps/sanhok.webp', size: '4×4 km', pool: 'small' },
-  Baltic_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large' },
-  Erangel_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large' },
-  Desert_Main: { name: '米拉玛', en: 'Miramar', image: '/maps/miramar.webp', size: '8×8 km', pool: 'large' },
-  DihorOtok_Main: { name: '维寒迪', en: 'Vikendi', image: '/maps/vikendi.webp', size: '8×8 km', pool: 'large' },
-  Tiger_Main: { name: '泰戈', en: 'Taego', image: '/maps/taego.webp', size: '8×8 km', pool: 'large' },
-  Kiki_Main: { name: '帝斯顿', en: 'Deston', image: '/maps/deston.webp', size: '8×8 km', pool: 'large' },
-  Neon_Main: { name: '荣都', en: 'Rondo', image: '/maps/rondo.webp', size: '8×8 km', pool: 'large' },
+  Heaven_Main: { name: '褐湾', en: 'Haven', image: '/maps/haven.webp', size: '1×1 km', pool: 'small', extent: 1020 },
+  Summerland_Main: { name: '卡拉金', en: 'Karakin', image: '/maps/karakin.webp', size: '2×2 km', pool: 'small', extent: 2040 },
+  Chimera_Main: { name: '帕拉莫', en: 'Paramo', image: '/maps/paramo.webp', size: '3×3 km', pool: 'small', extent: 3060 },
+  Savage_Main: { name: '萨诺', en: 'Sanhok', image: '/maps/sanhok.webp', size: '4×4 km', pool: 'small', extent: 4080 },
+  Baltic_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  Erangel_Main: { name: '艾伦格', en: 'Erangel', image: '/maps/erangel.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  Desert_Main: { name: '米拉玛', en: 'Miramar', image: '/maps/miramar.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  DihorOtok_Main: { name: '维寒迪', en: 'Vikendi', image: '/maps/vikendi.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  Tiger_Main: { name: '泰戈', en: 'Taego', image: '/maps/taego.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  Kiki_Main: { name: '帝斯顿', en: 'Deston', image: '/maps/deston.webp', size: '8×8 km', pool: 'large', extent: 8160 },
+  Neon_Main: { name: '荣都', en: 'Rondo', image: '/maps/rondo.webp', size: '8×8 km', pool: 'large', extent: 8160 },
   Range_Main: { name: '训练场', en: 'Camp Jackal', image: '/maps/jackal.webp', size: '2×2 km', pool: 'other' },
 }
 export const maps = Object.fromEntries(Object.entries(mapInfo).map(([key, info]) => [key, info.name]))
+
+// Telemetry coordinates include a margin around the playable area.
+// https://documentation.pubg.com/en/telemetry-objects.html#location
+export function routeMap(match) {
+  if (match.type !== 'official' && match.type !== 'competitive') return null
+  if (!/^(normal-)?(solo|duo|squad)(-fpp)?$/.test(match.mode)) return null
+  const info = mapInfo[match.map]
+  if (!info?.extent) return null
+  return {
+    extent: info.extent,
+    image: info.image.replace('/maps/', '/maps/detail/'),
+    name: info.name,
+  }
+}
+
 export const customMaps = Object.entries(mapInfo)
   .filter(([key, info]) => key !== 'Erangel_Main' && info.pool !== 'other')
   .map(([id, info]) => ({ id, ...info }))

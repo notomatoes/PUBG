@@ -1,6 +1,7 @@
 import {
   types,
   resolveMap,
+  routeMap,
   modeName,
   dpm,
   stats,
@@ -13,6 +14,7 @@ import {
   presenceLabel,
 } from './stats.js'
 import { createTeamView } from './team.js'
+import { showRoutes } from './routes.js'
 
 const $ = (id) => document.getElementById(id)
 const paths = {
@@ -830,8 +832,17 @@ async function detail(id) {
     info.image ? 'has-map-hero' : '',
   )
   const log = $('log')
+  const query = '?match=' + encodeURIComponent(id)
+  const map = routeMap(m)
+  if (map) {
+    const container = document.createElement('section')
+    container.className = 'routes'
+    log.before(container)
+    const players = [p, ...m.players.filter((other) => other !== p && other.team === p.team)]
+    showRoutes(container, map, players, () => request(null, null, query + '&team=' + encodeURIComponent(p.team)))
+  }
   try {
-    const timeline = await request(null, null, '?match=' + encodeURIComponent(id))
+    const timeline = await request(null, null, query)
     renderTimeline(log, timeline, m, p)
   } catch {
     log.textContent = '该场的详细事件暂时无法读取。'

@@ -2,7 +2,8 @@ import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
 import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
-import { load, save, replay, fillDeaths, saveTimelines } from '../lib/store.js'
+import { load, save, replay, routes, fillDeaths, saveTimelines } from '../lib/store.js'
+import { routeMap } from '../web/stats.js'
 
 const AUTO_SYNC_INTERVAL = 10 * 60 * 1000
 const MANUAL_COOLDOWN = 15 * 1000
@@ -36,9 +37,10 @@ async function view(state, forcePresence = false) {
 }
 
 // Preview deployments can read the public scoreboard without production credentials.
-async function preview(res, id, onlyPresence) {
+async function preview(res, id, onlyPresence, team) {
   const url = new URL('https://pubg.huopijiu.com/api/sync')
   if (id) url.searchParams.set('match', id)
+  if (team !== null) url.searchParams.set('team', team)
   if (onlyPresence) url.searchParams.set('presence', '1')
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
   const result = await response.json()
@@ -53,16 +55,27 @@ export default async function handler(req, res) {
     if (!['GET', 'POST'].includes(req.method)) throw new ApiError(405, '请求方式错误')
     const params = new URL(req.url, 'http://local').searchParams
     const id = params.get('match')
+    const team = params.get('team')
     const onlyPresence = params.get('presence') === '1'
     if (process.env.VERCEL_ENV === 'preview') {
       if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
-      return await preview(res, id, onlyPresence)
+      return await preview(res, id, onlyPresence, team)
     }
     const { state, etag } = await load()
     if (req.method === 'GET' && id) {
       const match = state.matches.find((m) => m.id === id)
       if (!match) throw new ApiError(404, '没有找到这场对局')
-      return res.json(memberEvents(await replay(match), matchRoster(match, state.members)))
+      const roster = matchRoster(match, state.members)
+      if (team !== null) {
+        const teammates = roster.filter((player) => String(player.team) === team)
+        if (!routeMap(match) || !teammates.some((p) => p.member != null)) {
+          throw new ApiError(404, '该队伍没有可查看的路线')
+        }
+        const tracks = await routes(match)
+        const entries = match.players.filter((p) => String(p.team) === team).map((p) => [p.name, tracks[p.id] ?? []])
+        return res.json({ routes: Object.fromEntries(entries) })
+      }
+      return res.json(memberEvents(await replay(match), roster))
     }
     if (req.method === 'GET' && onlyPresence) {
       const statusMap = await fetchSteamStatuses(state.members.map((p) => p.steamId))
