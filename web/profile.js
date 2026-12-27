@@ -32,6 +32,63 @@ export function vehicleStats(games) {
   return totals
 }
 
+export function seatStats(games) {
+  const seats = [
+    { meters: 0, trips: 0 },
+    { meters: 0, trips: 0 },
+    { meters: 0, trips: 0 },
+    { meters: 0, trips: 0 },
+  ]
+  for (const list of games) {
+    for (let i = 0; i < 4; i++) {
+      seats[i].meters += list?.[i]?.meters || 0
+      seats[i].trips += list?.[i]?.trips || 0
+    }
+  }
+  return seats
+}
+
+const SEAT_META = [
+  { key: 'driver', num: 1, label: '主驾', color: '255,188,39', hex: '#ffbc27' },
+  { key: 'front', num: 2, label: '副驾', color: '116,201,255', hex: '#74c9ff' },
+  { key: 'rearL', num: 3, label: '左后', color: '82,238,159', hex: '#52ee9f' },
+  { key: 'rearR', num: 4, label: '右后', color: '255,147,126', hex: '#ff937e' },
+]
+
+function carSeatHUD(name, seats, byTrips, isSecond, escape) {
+  const field = byTrips ? 'trips' : 'meters'
+  const total = seats.reduce((sum, s) => sum + s[field], 0)
+  const peak = Math.max(1, ...seats.map((s) => s[field]))
+  if (!total) return ''
+  const fav = seats.reduce((best, s, i) => (s[field] > seats[best][field] ? i : best), 0)
+  const cells = SEAT_META.map((meta, i) => {
+    const val = seats[i][field]
+    const pct = total ? Math.round((val * 100) / total) : 0
+    const alpha = val ? (0.2 + 0.72 * (val / peak)).toFixed(2) : '0.07'
+    const detail = byTrips ? seats[i].trips + ' 次' : fmtKm(seats[i].meters)
+    const tip = `${meta.num}号位 ${meta.label} · ${fmtKm(seats[i].meters)} · ${seats[i].trips} 次 (${pct}%)`
+    return `<div class="seat-cell${i === fav ? ' is-top' : ''}" style="--seat-rgb:${meta.color};--seat-hex:${meta.hex};--heat:${alpha}" title="${tip}">
+      <span class="seat-label"><em>${meta.num}</em>${meta.label}</span>
+      <strong>${pct}%</strong>
+      <small>${detail}</small>
+    </div>`
+  }).join('')
+  return `<div class="seat-card${isSecond ? ' is-second' : ''}">
+    <div class="seat-head"><b>${escape(name)}</b><span>常坐 ${SEAT_META[fav].label}</span></div>
+    <div class="car-hud" role="img" aria-label="${escape(name)} 载具常坐位置热力图">
+      <i class="car-wheel fl" aria-hidden="true"></i>
+      <i class="car-wheel fr" aria-hidden="true"></i>
+      <i class="car-wheel rl" aria-hidden="true"></i>
+      <i class="car-wheel rr" aria-hidden="true"></i>
+      <div class="car-chassis">
+        <div class="car-hood" aria-hidden="true"><span></span><span></span></div>
+        <div class="car-cabin">${cells}</div>
+        <div class="car-trunk" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>`
+}
+
 const fmtKm = (meters) => (meters >= 1000 ? (meters / 1000).toFixed(1) + ' km' : Math.round(meters) + ' m')
 
 function arsenalCard(root, rows, names, escape) {
@@ -118,11 +175,27 @@ function arsenalCard(root, rows, names, escape) {
         return `<span>${escape(name)} · 驾 ${fmtKm(drive)} / 乘 ${fmtKm(ride)}${top ? ' · ' + top + ' km/h' : ''}</span>`
       })
       .join('')
+    const seatLists = [
+      rows.map((r) => r.mine?.seats).filter(Boolean),
+      rows.map((r) => r.other?.seats).filter(Boolean),
+    ]
+    const seatTotals = seatLists.map(seatStats)
+    const seatByTrips = carMetric === 'trips'
+    const seatHtml = names
+      .map((name, i) => carSeatHUD(name, seatTotals[i], seatByTrips, i === 1, escape))
+      .filter(Boolean)
+      .join('')
+    const seatSection = seatHtml
+      ? `<div class="seat-section"><div class="seat-section-title"><span>常坐座位</span><small>${
+          seatByTrips ? '按乘车次数占比' : '按载具里程占比'
+        }</small></div><div class="seat-grid">${seatHtml}</div></div>`
+      : ''
     body.innerHTML = `
       <div class="sub-metrics"><div class="tags">${metricButtons
         .map(([k, label]) => `<button data-car-stat="${k}" aria-pressed="${k === carMetric}">${label}</button>`)
         .join('')}</div></div>
       <div class="gun-legend">${summary}</div>
+      ${seatSection}
       <div class="gun-list">${cars
         .slice(0, expanded ? cars.length : 6)
         .map((name) => {

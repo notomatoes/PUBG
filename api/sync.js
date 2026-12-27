@@ -96,7 +96,7 @@ export default async function handler(req, res) {
         if (mine || other) {
           games[match.id] = {
             mine,
-            other: other ? { guns: other.guns, vehicles: other.vehicles } : undefined,
+            other: other ? { guns: other.guns, vehicles: other.vehicles, seats: other.seats } : undefined,
           }
         }
       }
@@ -182,7 +182,7 @@ export default async function handler(req, res) {
           const missing = state.matches.filter((m) => {
             if (Date.parse(m.date) < cutoff || !routeMap(m)) return false
             const prof = index[m.id]
-            return !prof || Object.values(prof).some((p) => !p?.vehicles)
+            return !prof || Object.values(prof).some((p) => !p?.seats)
           })
           const targets = missing.slice(0, limit)
           if (targets.length) await saveTimelines(targets, deadline)

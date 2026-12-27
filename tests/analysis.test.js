@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { analyzeReplay, countDeaths, vehicleName } from '../lib/replay.js'
 import { saveTimelines } from '../lib/store.js'
 import { combatStats, mapInfo } from '../web/stats.js'
-import { dwellSamples, vehicleStats, weaponStats } from '../web/profile.js'
+import { dwellSamples, seatStats, vehicleStats, weaponStats } from '../web/profile.js'
 import { locations } from '../web/locations.js'
 import { measure } from '../web/tactical.js'
 
@@ -147,4 +147,16 @@ test('vehicle extraction separates driver vs passenger distance, top speed, and 
     trips: 4,
     maxSpeed: 142,
   })
+  assert.deepEqual(data.profiles.a.seats, [
+    { meters: 1825, trips: 1 },
+    { meters: 500, trips: 1 },
+    { meters: 0, trips: 0 },
+    { meters: 0, trips: 0 },
+  ])
+  assert.deepEqual(seatStats([data.profiles.a.seats, data.profiles.a.seats]), [
+    { meters: 3650, trips: 2 },
+    { meters: 1000, trips: 2 },
+    { meters: 0, trips: 0 },
+    { meters: 0, trips: 0 },
+  ])
 })
