@@ -100,7 +100,11 @@
 | --- | --- |
 | `PUBG_API_KEY` | [PUBG Developer Portal](https://developer.pubg.com/) 申请的 API Key |
 | `SQUAD_ADMIN` | 管理好友名单（添加 / 移除）的口令 |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob 私有存储读写令牌（战绩 `squad-v1.gz`、档案 `profiles-v1.gz`、战斗 `combat/*.gz`、路线 `routes/*.gz`，兼容旧版 `events/*.gz`） |
+| `R2_ACCOUNT_ID` | Cloudflare R2 Account ID |
+| `R2_BUCKET` | Cloudflare R2 Bucket 名称（存储 `squad-v1.gz`、`profiles-v1.gz` 与合并后的 `replays/*.gz`） |
+| `R2_ACCESS_KEY_ID` | Cloudflare R2 API Token Access Key ID（Object Read & Write） |
+| `R2_SECRET_ACCESS_KEY` | Cloudflare R2 API Token Secret Access Key |
+| `STEAM_API_KEY` | 可选：Steam Web API Key（用于显示已绑定成员的在线 / 正在玩 PUBG 状态） |
 | `VERCEL_ENV` | 设为 `preview` 时启用只读预览模式 |
 
 ### 本地开发与测试
@@ -118,7 +122,7 @@ npm start     # 启动本地服务：http://127.0.0.1:4271
 - 静态资源输出目录：`web`
 - 函数区域：`hnd1`（东京）
 - **打开即刷 + 停留每 10 分钟自动刷新**：访问页面时先秒开缓存数据，若距上次更新超过 10 分钟则在后台静默同步；停留在页面或切回标签页时同样每 10 分钟检查一次。
-- **按需写入**：仅在有新对局、成员改名、赛季变更或补齐 TDM 死亡数时才写入 Vercel Blob，无新数据时不消耗写入额度；手动点击「同步战绩」可随时强制检查（15 秒防抖）。
+- **按需写入**：仅在有新对局、成员改名、赛季变更或补齐 TDM 死亡数时才写入 Cloudflare R2，无新数据时不消耗写入额度；每场对局合并为单个 `replays/*.gz` 文件，大幅降低请求次数；手动点击「同步战绩」可随时强制检查（15 秒防抖）。
 - 响应头已配置 `Content-Security-Policy`、`X-Content-Type-Options` 与 `Referrer-Policy`
 
 ---

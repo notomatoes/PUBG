@@ -16,6 +16,7 @@ import {
   stats,
 } from '../web/stats.js'
 import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
+import { formatETag, getObject, putObject, PreconditionFailedError, signRequest } from '../lib/r2.js'
 import { parseMatch, sync } from '../lib/pubg.js'
 import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents } from '../lib/members.js'
@@ -602,5 +603,54 @@ test('permanent aliases merge alt accounts across matches, events, and sync', as
     assert.equal(matchRoster(state.matches[0], state.members)[0].member, 0)
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test('Cloudflare R2 client signs SigV4 requests and handles 404 / 412 cleanly', async () => {
+  assert.equal(formatETag('W/"abc123"'), '"abc123"')
+  assert.equal(formatETag('abc123'), '"abc123"')
+  const signed = signRequest({
+    method: 'PUT',
+    key: 'replays/m1-all.gz',
+    body: Buffer.from('hello'),
+    headers: { 'content-type': 'application/octet-stream', 'if-match': 'W/"e1"' },
+    cfg: {
+      bucket: 'pubg-test',
+      accessKeyId: 'AKIAEXAMPLE',
+      secretAccessKey: 'SECRETEXAMPLE',
+      host: 'acct123.r2.cloudflarestorage.com',
+    },
+    now: new Date('2026-12-27T09:00:00.000Z'),
+  })
+  assert.equal(signed.url, 'https://acct123.r2.cloudflarestorage.com/pubg-test/replays/m1-all.gz')
+  assert.equal(signed.headers['if-match'], '"e1"')
+  assert.match(signed.headers.authorization, /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261227\/auto\/s3\/aws4_request/)
+
+  const prev = {
+    R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+    R2_BUCKET: process.env.R2_BUCKET,
+    R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+    fetch: globalThis.fetch,
+  }
+  process.env.R2_ACCOUNT_ID = 'acct123'
+  process.env.R2_BUCKET = 'pubg-test'
+  process.env.R2_ACCESS_KEY_ID = 'AKIAEXAMPLE'
+  process.env.R2_SECRET_ACCESS_KEY = 'SECRETEXAMPLE'
+  try {
+    globalThis.fetch = async () => new Response('', { status: 404 })
+    assert.equal(await getObject('missing.gz'), null)
+    globalThis.fetch = async () => new Response('ok', { status: 200, headers: { etag: 'W/"e2"' } })
+    const got = await getObject('squad-v1.gz')
+    assert.equal(got.body.toString(), 'ok')
+    assert.equal(got.etag, '"e2"')
+    globalThis.fetch = async () => new Response('', { status: 412 })
+    await assert.rejects(() => putObject('squad-v1.gz', Buffer.from('x'), { ifMatch: '"e1"' }), PreconditionFailedError)
+  } finally {
+    globalThis.fetch = prev.fetch
+    for (const k of ['R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) {
+      if (prev[k] === undefined) delete process.env[k]
+      else process.env[k] = prev[k]
+    }
   }
 })

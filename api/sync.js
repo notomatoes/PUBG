@@ -174,7 +174,7 @@ export default async function handler(req, res) {
     return res.json(await view(state))
   } catch (error) {
     if (error instanceof ApiError) return res.status(error.status).json({ error: error.message })
-    console.error('Squad request failed', error.name, error.cause?.code)
+    console.error('Squad request failed', error.name, error.status ?? '', error.message, error.cause?.code ?? '')
     return res.status(503).json({ error: '数据暂时不可用，请稍后重试' })
   }
 }
