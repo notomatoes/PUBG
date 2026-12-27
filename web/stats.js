@@ -32,7 +32,11 @@ export const maps = Object.fromEntries(Object.entries(mapInfo).map(([key, info])
 export function routeMap(match) {
   if (match.type !== 'official' && match.type !== 'competitive') return null
   if (!/^(normal-)?(solo|duo|squad)(-fpp)?$/.test(match.mode)) return null
-  const info = mapInfo[match.map]
+  return battleMap(match.map)
+}
+
+export function battleMap(key) {
+  const info = mapInfo[key]
   if (!info?.extent) return null
   return {
     extent: info.extent,
@@ -166,6 +170,7 @@ export function combatStats(timeline, name) {
   const totals = { knocks: 0, knocked: 0, kills: 0, deaths: 0, revives: 0, rescued: 0 }
   for (const event of timeline) {
     const kind = event.kind ?? 'kill'
+    if (kind === 'damage') continue
     if (kind === 'revive') {
       if (event.from === name) totals.revives++
       if (event.to === name) totals.rescued++

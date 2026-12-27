@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { analyzeReplay, countDeaths } from '../lib/replay.js'
+import { saveTimelines } from '../lib/store.js'
+import { combatStats, mapInfo } from '../web/stats.js'
+import { dwellSamples, weaponStats } from '../web/profile.js'
+import { locations } from '../web/locations.js'
+import { measure } from '../web/tactical.js'
+
+const match = {
+  id: 'game',
+  date: '2026-12-22T01:00:00Z',
+  type: 'official',
+  map: 'Baltic_Main',
+  mode: 'squad',
+  players: [{ id: 'a' }, { id: 'b' }],
+}
+const player = { name: 'A', accountId: 'a', teamId: 1, location: { x: 10000, y: 20000 } }
+const target = { name: 'C', accountId: 'c', teamId: 2, location: { x: 40000, y: 60000 } }
+const damage = { damageTypeCategory: 'Damage_Gun', damageCauserName: 'WeapHK416_C' }
+
+test('sync retries unfinished replays within the telemetry retention window', async () => {
+  const now = Date.now()
+  const recent = { ...match, date: new Date(now).toISOString() }
+  const expired = { ...match, id: 'old', date: new Date(now - 15 * 86400000).toISOString() }
+  assert.deepEqual(await saveTimelines([recent, expired], now - 1), ['game'])
+})
+
+function event(time, type, attrs) {
+  return { _T: type, _D: new Date(Date.parse(match.date) + time * 1000).toISOString(), ...attrs }
+}
+
+test('weapon usage combines item IDs and damage names, excluding pregame, throws and teammate damage', () => {
+  const shots = { attacker: player, weapon: { subCategory: 'Main', itemId: 'Item_Weapon_HK416_C' } }
+  const hit = { ...damage, attacker: player, victim: target, damage: 36.5 }
+  const data = analyzeReplay(
+    [
+      event(-5, 'LogPlayerTakeDamage', hit),
+      event(10, 'LogPlayerAttack', shots),
+      event(11, 'LogPlayerAttack', shots),
+      event(12, 'LogPlayerAttack', {
+        attacker: player,
+        weapon: { subCategory: 'Throwable', itemId: 'Item_Weapon_Grenade_C' },
+      }),
+      event(13, 'LogPlayerTakeDamage', hit),
+      event(14, 'LogPlayerTakeDamage', { ...hit, victim: { ...target, teamId: 1 } }),
+      event(15, 'LogPlayerKillV2', { killer: player, victim: target, killerDamageInfo: damage }),
+      event(16, 'LogPlayerAttack', {
+        attacker: player,
+        weapon: { subCategory: 'Main', itemId: 'Item_Weapon_AK47_C' },
+      }),
+    ],
+    match,
+  )
+  const { guns } = data.profiles.a
+  assert.deepEqual(Object.keys(guns), ['M416', 'AKM'])
+  assert.deepEqual(guns.M416, { kills: 1, damage: 36.5 })
+  assert.deepEqual(guns.AKM, { kills: 0, damage: 0 })
+  assert.deepEqual(weaponStats([guns, guns, {}]).get('M416'), { games: 2, kills: 2, damage: 73 })
+  assert.equal(data.timeline[0].meters, 500)
+  assert.deepEqual(data.timeline[0].point, [400, 600])
+  assert.equal(combatStats(data.timeline, 'A').kills, 1)
+  assert.equal(countDeaths(data.timeline, 'C'), 1)
+})
+
+test('dwell weights preserve stationary time and split lives without counting recall downtime', () => {
+  const character = { character: player }
+  const events = [
+    event(2, 'LogPlayerPosition', character),
+    event(10, 'LogParachuteLanding', character),
+    event(20, 'LogPlayerPosition', character),
+    event(20, 'LogItemPickup', character),
+    event(24, 'LogPlayerKillV2', { victim: player }),
+    event(140, 'LogParachuteLanding', character),
+    event(150, 'LogPlayerPosition', character),
+  ]
+  const result = analyzeReplay(events, match)
+  assert.deepEqual(result.profiles.a.landing, [100, 200])
+  assert.equal(result.profiles.a.tracks.length, 2)
+  assert.equal(
+    dwellSamples(result.profiles.a.tracks).reduce((sum, point) => sum + point[2], 0),
+    24,
+  )
+  assert.equal(analyzeReplay(events, { ...match, type: 'custom' }).profiles.a.tracks.length, 0)
+})
+
+test('measurements use world meters and bearings clockwise from north', () => {
+  assert.deepEqual(measure([0, 400], [300, 0]), { meters: 500, bearing: 37 })
+  assert.deepEqual(measure([50, 50], [0, 50]), { meters: 50, bearing: 270 })
+  for (const { extent } of Object.values(mapInfo).filter((info) => info.extent)) {
+    assert.equal(measure([0, 0], [extent / 2, 0]).meters, extent / 2)
+  }
+})
+
+test('resource coordinates are in bounds for their own maps', () => {
+  for (const [name, layers] of Object.entries(locations)) {
+    const { extent } = Object.values(mapInfo).find((map) => map.en.toLowerCase() === name)
+    for (const points of Object.values(layers)) {
+      assert.ok(points.every(([x, y]) => x >= 0 && x <= extent && y >= 0 && y <= extent))
+    }
+  }
+})

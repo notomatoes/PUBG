@@ -9,11 +9,13 @@ import {
   localDate,
   dateRange,
   filterMatches,
-  filterEvents,
-  combatStats,
   presenceLabel,
 } from './stats.js'
 import { createTeamView } from './team.js'
+import { mountRadar } from './radar.js'
+import { showProfile } from './profile.js'
+import { tactical } from './tactical.js'
+import { combatView } from './combat.js'
 import { showRoutes } from './routes.js'
 
 const $ = (id) => document.getElementById(id)
@@ -78,7 +80,7 @@ const mapLabel = (m) => escape(resolveMap(m.map).name)
 const hero = document.querySelector('.hero')
 const filtersBar = document.querySelector('.filters')
 const teamView = createTeamView({ toast })
-let data, board, selected, chartOther, timer
+let data, board, selected, timer
 let lastCheck = 0
 let syncing = false
 const AUTO_SYNC_MS = 10 * 60 * 1000
@@ -132,7 +134,7 @@ function restoreFilters() {
   const params = new URLSearchParams(location.search)
   member = Math.max(0, data.members.indexOf(params.get('player')))
   opponent = data.members.indexOf(params.get('vs'))
-  if (opponent < 0) opponent = member === 0 ? 1 : 0
+  if (opponent < 0 || opponent === member) opponent = member === 0 ? 1 : 0
   filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
   $('map').value = params.get('map') || ''
   const key = params.get('period')
@@ -267,98 +269,12 @@ function ranking() {
   )
 }
 
-const axes = [
-  ['damage', '伤害'],
-  ['avg', '击杀'],
-  ['head', '爆头率'],
-  ['time', '生存'],
-  ['win', '胜率'],
-  ['assists', '助攻'],
-]
-function radar() {
-  const compare = tab === 'compare'
-  const active = board.filter((row) => row.count)
-  const mean = {}
-  const maxima = {}
-  for (const [k] of axes) {
-    mean[k] = active.reduce((s, row) => s + row[k], 0) / (active.length || 1)
-    maxima[k] = Math.max(0.001, ...active.map((row) => row[k]))
-  }
-  chartOther = compare ? board[opponent] : mean
-  if (!selected.count || !chartOther || chartOther.count === 0)
-    return (
-      '<section class="card radar"><div class="heading">' +
-      title('chart', '能力雷达') +
-      '</div>' +
-      empty +
-      '</section>'
-    )
-  function point(i, radius) {
-    const angle = (Math.PI * i) / 3
-    return [170 + radius * Math.sin(angle), 143 - radius * Math.cos(angle)]
-  }
-  const points = (r, row) =>
-    axes.map(([k], i) => point(i, row ? (r * row[k]) / maxima[k] : r).join(',')).join(' ')
-  const grid = [20, 40, 60, 80, 100].map((r) => '<polygon points="' + points(r) + '"/>').join('')
-  const labels = axes
-    .map(([, name], i) => {
-      const [x, y] = point(i, 100)
-      const [tx, ty] = point(i, 131)
-      return (
-        '<path d="M170 143L' +
-        x +
-        ' ' +
-        y +
-        '"/><text x="' +
-        tx +
-        '" y="' +
-        (ty + 5) +
-        '">' +
-        name +
-        '</text>'
-      )
-    })
-    .join('')
-  const dots = axes
-    .map(([key], i) => {
-      const [x, y] = point(i, (100 * selected[key]) / maxima[key])
-      return (
-        '<circle cx="' +
-        x +
-        '" cy="' +
-        y +
-        '" r="3.4"><title>' +
-        number(selected[key], 1) +
-        '</title></circle>'
-      )
-    })
-    .join('')
-  const legend =
-    '<div class="legend"><span>' +
-    escape(data.members[member]) +
-    '</span><span>' +
-    (compare ? escape(data.members[opponent]) : '好友平均') +
-    '</span></div>'
-  return (
-    '<section class="card radar"><div class="heading">' +
-    title('chart', '能力雷达') +
-    '<button id="help" aria-label="指标说明">?</button></div><svg class="plot" viewBox="0 0 340 292" role="img" aria-label="六项能力对比">' +
-    grid +
-    labels +
-    '<polygon class="other" points="' +
-    points(100, chartOther) +
-    '"/><polygon class="mine" points="' +
-    points(100, selected) +
-    '"/>' +
-    dots +
-    '</svg>' +
-    legend +
-    '</section>'
-  )
+function radar(ready) {
+  return '<section class="card radar"><div class="heading">' + title('chart', '能力雷达') +
+    '<button id="help" aria-label="指标说明">?</button></div>' + (ready ? '' : empty) + '</section>'
 }
 
 function compareView() {
-  if (data.members.length < 2) return empty
   const other = board[opponent]
   const options = data.members
     .map(
@@ -458,7 +374,7 @@ function history(rows) {
   const more = rows.length > limit ? '<button id="more">加载更多对局</button>' : ''
   return (
     '<section class="card history"><div class="heading">' +
-    title('list', tab === 'compare' ? '共同对局' : '对局记录') +
+    title('list', tab === 'compare' && data.members[opponent] ? '共同对局' : '对局记录') +
     '<small>共 ' +
     rows.length +
     ' 场</small></div>' +
@@ -495,24 +411,34 @@ function applyHeroPresence(index) {
 }
 
 function render() {
-  const nextTab = ['history', 'compare', 'team'].includes(location.hash.slice(1))
-    ? location.hash.slice(1)
-    : 'home'
+  const hash = location.hash.slice(1)
+  const nextTab = hash.startsWith('match/') ? 'match'
+    : ['history', 'compare', 'team', 'tactical'].includes(hash) ? hash : 'home'
   const leavingTeam = tab === 'team' && nextTab !== 'team'
   const enteringTeam = tab !== 'team' && nextTab === 'team'
   tab = nextTab
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + tab))
   const isTeam = tab === 'team'
-  hero.hidden = isTeam
-  filtersBar.hidden = isTeam
-  $('status').hidden = isTeam
+  const standalone = isTeam || tab === 'match' || tab === 'tactical'
+  hero.hidden = standalone
+  filtersBar.hidden = standalone
+  $('status').hidden = standalone && (data != null || tab !== 'match')
+  if (leavingTeam) teamView.unmount()
+  if (tab === 'tactical') {
+    if (!$('content').querySelector('.tactical')) tactical($('content'))
+    return
+  }
   if (isTeam) {
     if (enteringTeam || !$('content').querySelector('.team-page')) teamView.mount($('content'), data)
     return
   }
-  if (leavingTeam) teamView.unmount()
   if (!data) {
     $('content').innerHTML = ''
+    return
+  }
+  if (tab === 'match') {
+    const id = hash.slice(6)
+    if ($('match-page')?.dataset.id !== id) detail(id)
     return
   }
   const now = Date.now()
@@ -560,12 +486,24 @@ function render() {
     ['分均伤害', value(selected, 'dpm')],
     ['总击杀', selected.kills],
   ])
-  const common = selected.rows.filter((r) => r.match.players.some((p) => p.member === opponent))
+  const comparing = tab === 'compare' && board[opponent] != null
+  const rows = comparing
+    ? selected.rows.filter((r) => r.match.players.some((p) => p.member === opponent))
+    : selected.rows
   const upper =
     tab === 'history'
       ? ''
-      : '<div class="layout">' + (tab === 'home' ? ranking() : compareView()) + radar() + '</div>'
-  $('content').innerHTML = upper + history(tab === 'compare' ? common : selected.rows)
+      : '<div class="layout">' + (comparing ? compareView() : ranking()) + radar(selected.count) + '</div>'
+  const profile = tab === 'compare' ? '<div id="player-profile"></div>' : ''
+  $('content').innerHTML = upper + profile + history(rows)
+  const chart = document.querySelector('.radar')
+  if (chart && selected.count) {
+    mountRadar(chart, board, data.members, member, comparing ? opponent : null, escape)
+  }
+  if (profile) {
+    const names = [data.members[member], data.members[opponent]].filter(Boolean)
+    showProfile($('player-profile'), matches, names, request, escape)
+  }
 }
 
 function modal(name, html, extraClass = '') {
@@ -658,109 +596,20 @@ function bindSteamMember(index) {
   change('steam', name, { steamId: raw.trim() })
 }
 
-const eventLabels = { knock: '击倒', kill: '淘汰', revive: '扶起' }
-
-function eventLine(event, highlighted) {
-  const kind = event.kind ?? 'kill'
-  const actor = (name) =>
-    '<span class="' + (highlighted.has(name) ? 'accent' : '') + '">' + escape(name) + '</span>'
-  const detail =
-    kind === 'revive'
-      ? ''
-      : [event.weapon, event.head && '爆头', event.meters + ' m'].filter(Boolean).join(' · ')
-  return (
-    '<div class="event"><time>' +
-    clock(event.at) +
-    '</time>' +
-    actor(event.from) +
-    '<b data-kind="' +
-    escape(kind) +
-    '">' +
-    eventLabels[kind] +
-    '</b>' +
-    actor(event.to) +
-    '<small>' +
-    escape(detail) +
-    '</small></div>'
-  )
-}
-
-function renderTimeline(log, timeline, match, player) {
-  const friends = match.players.filter((p) => p.member != null).sort((a, b) => a.member - b.member)
-  const names = new Set()
-  const buttons = friends
-    .map((p, i) => '<button data-friend="' + i + '">' + escape(p.name) + '</button>')
-    .join('')
-  log.innerHTML =
-    '<h3>关键事件</h3>' +
-    '<div class="friend-tabs" role="group" aria-label="筛选本局好友，可多选">' +
-    '<button data-friend="all">全部</button>' +
-    buttons +
-    '</div>' +
-    '<div class="combat-summary" aria-live="polite"></div><div class="events"></div>'
-  const tabs = log.querySelector('.friend-tabs')
-  const list = log.querySelector('.events')
-  const legacy = timeline.some((event) => !event.kind)
-  const hasKnocks =
-    timeline.some((event) => event.kind === 'knock' || event.kind === 'revive') ||
-    (!legacy && /squad|duo|ibr/.test(match.mode))
-
-  function summary(name) {
-    const stats = combatStats(timeline, name)
-    const counts = hasKnocks
-      ? [
-          '击倒 ' + stats.knocks,
-          '淘汰 ' + stats.kills,
-          '扶人 ' + stats.revives,
-          '被击倒 ' + stats.knocked,
-          '被淘汰 ' + stats.deaths,
-          '被扶 ' + stats.rescued,
-        ]
-      : ['淘汰 ' + stats.kills, '被淘汰 ' + stats.deaths]
-    return (
-      '<div><b>' +
-      escape(name) +
-      '</b>' +
-      counts.map((value) => '<span>' + value + '</span>').join('') +
-      '</div>'
-    )
-  }
-
-  function draw() {
-    const events = filterEvents(timeline, names)
-    for (const button of tabs.children) {
-      const index = button.dataset.friend
-      const active = index === 'all' ? !names.size : names.has(friends[index].name)
-      button.setAttribute('aria-pressed', active)
-    }
-    log.querySelector('.combat-summary').innerHTML =
-      [...names].map(summary).join('') +
-      '<small>共 ' +
-      events.length +
-      ' 条事件 · 好友可多选' +
-      (legacy ? ' · 该场仅存有淘汰记录' : '') +
-      '</small>'
-    const highlighted = names.size ? names : new Set([player.name])
-    list.innerHTML =
-      events.map((event) => eventLine(event, highlighted)).join('') || '<p>没有符合条件的事件</p>'
-  }
-  tabs.addEventListener('click', (event) => {
-    const index = event.target.closest('button')?.dataset.friend
-    if (index == null) return
-    if (index === 'all') names.clear()
-    else {
-      const name = friends[index].name
-      if (names.has(name)) names.delete(name)
-      else names.add(name)
-    }
-    draw()
-  })
-  draw()
+function openDetail(id) {
+  window.history.replaceState({ scroll: window.scrollY, limit }, '', location.href)
+  window.history.pushState({ fromList: true }, '', '#match/' + id)
+  render()
+  window.scrollTo(0, 0)
 }
 
 async function detail(id) {
   const m = data.matches.find((match) => match.id === id)
-  const p = m.players.find((player) => player.member === member)
+  const p = m?.players.find((player) => player.member === member) ?? m?.players.find((player) => player.member != null)
+  if (!p) {
+    $('content').innerHTML = '<p class="empty">对局不存在 · <a href="#history">返回对局记录</a></p>'
+    return
+  }
   const rows = [...m.players].sort((a, b) => a.rank - b.rank || b.kills - a.kills)
   const tdm = m.mode === 'tdm'
   const columns = ['排名', '玩家', '击杀', tdm ? '死亡' : '击倒', '伤害', '分均伤害', '助攻', '爆头', '最远击杀']
@@ -768,7 +617,7 @@ async function detail(id) {
     .map(
       (x) =>
         '<tr class="' +
-        (x.member === member ? 'selected' : '') +
+        (x === p ? 'selected' : '') +
         '"><td>#' +
         x.rank +
         '</td><td' +
@@ -819,31 +668,34 @@ async function detail(id) {
     ['步行', p.walk + ' m'],
     ['载具', p.ride + ' m'],
   ])
-  modal(
-    mapLabel(m) + ' · ' + escape(p.name),
-    banner +
-      '<div class="scroll"><table><thead><tr>' +
-      columns.map((c) => '<th>' + c + '</th>').join('') +
-      '</tr></thead><tbody>' +
-      scores +
-      '</tbody></table></div><div class="metrics">' +
-      grid +
-      '</div><div id="log">正在读取事件…</div>',
-    info.image ? 'has-map-hero' : '',
-  )
+  $('content').innerHTML = `
+    <article id="match-page" data-id="${escape(id)}">
+      <div class="detail-bar"><button id="back-match">‹ 返回</button><b>${escape(p.name)}</b></div>
+      <section class="card scores">${banner}
+        <div class="scroll"><table><thead><tr>${columns.map((c) => '<th>' + c + '</th>').join('')}</tr></thead>
+          <tbody>${scores}</tbody></table></div>
+        <div class="metrics">${grid}</div>
+      </section>
+      <div class="battle-layout"><section class="card" id="log">正在读取事件…</section></div>
+    </article>`
+  $('back-match').onclick = () => {
+    if (window.history.state?.fromList) window.history.back()
+    else location.hash = 'history'
+  }
   const log = $('log')
+  const events = combatView(log, m, p, escape, clock)
   const query = '?match=' + encodeURIComponent(id)
   const map = routeMap(m)
   if (map) {
     const container = document.createElement('section')
-    container.className = 'routes'
+    container.className = 'card routes'
     log.before(container)
     const players = [p, ...m.players.filter((other) => other !== p && other.team === p.team)]
-    showRoutes(container, map, players, () => request(null, null, query + '&team=' + encodeURIComponent(p.team)))
+    showRoutes(container, map, players, () => request(null, null, query + '&team=' + encodeURIComponent(p.team)), events)
   }
   try {
-    const timeline = await request(null, null, query)
-    renderTimeline(log, timeline, m, p)
+    const timeline = await request(null, null, query + '&detail=1')
+    if (log.isConnected) events.mount(timeline)
   } catch {
     log.textContent = '该场的详细事件暂时无法读取。'
   }
@@ -888,6 +740,8 @@ $('dates').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeDates()
 })
 document.addEventListener('click', (e) => {
+  const menu = document.querySelector('.radar-select[open]')
+  if (menu && !menu.contains(e.target)) menu.open = false
   if (!$('dates').contains(e.target)) $('dates').open = false
   const item = e.target.closest('[data-member],[data-type],[data-sort],[data-match],[data-remove],[data-steam],button')
   if (!item) return
@@ -906,7 +760,7 @@ document.addEventListener('click', (e) => {
     )
   if (d.steam !== undefined) return bindSteamMember(Number(d.steam))
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
-  if (d.match) return detail(d.match)
+  if (d.match) return openDetail(d.match)
   if (d.member !== undefined) {
     const next = Number(d.member)
     if (opponent === next) opponent = member
@@ -939,10 +793,12 @@ document.addEventListener('change', (e) => {
   render()
 })
 window.addEventListener('hashchange', () => {
+  const returning = tab === 'match' && window.history.state?.scroll != null
   if (data) restoreFilters()
-  limit = 10
+  limit = returning ? window.history.state.limit : 10
+  const scroll = returning ? window.history.state.scroll : 0
   render()
-  window.scrollTo(0, 0)
+  window.scrollTo(0, scroll)
 })
 async function refreshPresence() {
   if (!data || document.hidden) return
@@ -952,7 +808,8 @@ async function refreshPresence() {
     if (Array.isArray(result.presence)) {
       data.presence = result.presence
       if (tab === 'team') teamView.update(data)
-      else render()
+      else if (tab !== 'compare' && !document.querySelector('.radar-select[open]')) render()
+      else applyHeroPresence(member)
     }
   } catch {
     // Presence refresh is best-effort.

@@ -1,0 +1,179 @@
+import { battleMap, customMaps } from './stats.js'
+import { locations } from './locations.js'
+import { mapCanvas, mapControls, zoomTools } from './map.js'
+
+const categories = {
+  secretRooms: ['密室', '密', '#ffd56b', '搜集地图对应的钥匙或门禁卡后进入。'],
+  gliders: ['滑翔机', '✈', '#6aeaff', '随机刷新，起飞前检查燃油。'],
+  esportsGlider: ['赛事滑翔机', '✈', '#dfa2ff', '赛事规则下的固定候选点。'],
+  tunnels: ['地下通道', '洞', '#ffc572', '寻找地下入口，部分入口需用黏性炸弹炸开。'],
+  special: ['特殊载具', '车', '#8cf1ab', '特殊载具刷新点，车型随地图变化。'],
+  esports: ['固定车点', '车', '#c7acf9', '赛事或特定规则下的固定刷车点。'],
+  esportsBoat: ['固定船点', '船', '#8fc9ff', '赛事或特定规则下的水上载具点。'],
+  gasStations: ['加油站', '油', '#fff7de', '可为载具补充燃油。'],
+  pillarTrucks: ['物资车', '箱', '#ff9c85', 'Pillar 物资车候选点。'],
+  researchAlarmed: ['研究站', '研', '#ff859b', '注意开启资源时触发的警报。'],
+  bearSpawns: ['熊出没', '熊', '#ff937b', '可能遇到熊，接近洞口时留意周围。'],
+  secret_room: ['安全屋', '门', '#ffce90', '寻找帝斯顿安全钥匙卡。'],
+  garage: ['车库', '库', '#96d4ff', '车库位置，载具以当局刷新为准。'],
+  revive_station: ['召回站', '救', '#99f2b2', '携带队友蓝色晶片，开放召回时使用。'],
+  jump_tower: ['跳伞塔', '塔', '#6aeaff', '登塔后可跳伞转移。'],
+  crowbar: ['撬棍房', '撬', '#ffe4b1', '携带撬棍开启。'],
+  basement: ['地下室', '地', '#fff29f', '在标记附近寻找地下入口。'],
+}
+
+export function measure(a, b) {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const meters = Math.round(Math.hypot(dx, dy))
+  const bearing = Math.round((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360
+  return { meters, bearing }
+}
+
+function measurement(points) {
+  const [a, b] = points
+  const line = b ? `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>` : ''
+  const label = b
+    ? `<g transform="translate(${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2})">
+    <g class="map-symbol"><rect x="-37" y="-41" width="74" height="25" rx="4"/>
+    <text y="-24">${measure(a, b).meters} m</text></g></g>`
+    : ''
+  const handles = points
+    .map(
+      ([x, y], i) => `<g transform="translate(${x} ${y})">
+    <g class="map-symbol" data-handle="${i}"><circle r="19" fill="transparent"/>
+    <circle r="12" fill="${i ? '#ff927e' : '#ffd360'}" stroke="#111"/>
+    <text y="4">${i ? 'B' : 'A'}</text></g></g>`,
+    )
+    .join('')
+  return line + label + handles
+}
+
+let current = 'Baltic_Main'
+
+export function tactical(root) {
+  const maps = customMaps.filter((m) => m.extent)
+  const info = maps.find((m) => m.id === current)
+  const map = battleMap(current)
+  const data = locations[info.en.toLowerCase()] ?? {}
+  const keys = Object.keys(categories).filter((key) => data[key]?.length)
+  const visible = new Set(
+    keys.filter((key) => ['gliders', 'secretRooms', 'secret_room', 'tunnels'].includes(key)),
+  )
+  if (!visible.size && keys.length) visible.add(keys[0])
+  const points = []
+  let measuring = false
+  root.innerHTML = `<section class="tactical card">
+    <div class="heading"><select aria-label="战术地图">${maps
+      .map(
+        (m) => `<option value="${m.id}" ${m.id === current ? 'selected' : ''}>${m.name} · ${m.size}</option>`,
+      )
+      .join('')}</select>
+      ${zoomTools}</div>
+    <div class="atlas">
+      ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
+      <aside>
+        <div class="range-controls"><button id="measure" aria-pressed="false">迫击炮测距</button>
+          <button id="clear-range" hidden>清除</button></div>
+        <div class="reading" aria-live="polite" hidden></div>
+        <div class="layers tags">${keys
+          .map((key) => {
+            const [name, , color] = categories[key]
+            return `<button data-layer="${key}" style="--tone:${color}">${name} <small>${data[key].length}</small></button>`
+          })
+          .join('')}</div>
+        <div class="site-info" hidden></div>
+        <small>${keys.length ? '点位快照 2026.12 · PUBGIntel / ziphow' : '暂无已核实的点位'}</small>
+      </aside>
+    </div></section>`
+  const find = (selector) => root.querySelector(selector)
+  const panel = find('.site-info')
+  const readout = find('.reading')
+  const sites = find('.sites')
+  const toggle = find('#measure')
+  const clear = find('#clear-range')
+  function drawRange() {
+    toggle.setAttribute('aria-pressed', measuring)
+    root.querySelector('.route-map').classList.toggle('ranging', measuring)
+    clear.hidden = !points.length
+    readout.hidden = !measuring
+    find('.measurement').innerHTML = measurement(points)
+    if (points.length < 2) {
+      readout.textContent = points.length ? '选择目标点 B' : '选择起点 A'
+    } else {
+      const { meters, bearing } = measure(...points)
+      readout.innerHTML = `<strong>${meters} m</strong> ${meters ? String(bearing).padStart(3, '0') + '°' : '—'}`
+    }
+  }
+  function drawLayers() {
+    for (const button of root.querySelectorAll('[data-layer]')) {
+      button.setAttribute('aria-pressed', visible.has(button.dataset.layer))
+    }
+    sites.innerHTML = [...visible]
+      .map((key) => {
+        const [name, symbol, color] = categories[key]
+        return data[key]
+          .map(
+            ([x, y], i) => `<g transform="translate(${x} ${y})">
+        <g class="map-symbol" data-site="${key}" data-index="${i}" fill="${color}">
+        <title>${name}</title><circle r="10"/><text y="4">${symbol}</text></g></g>`,
+          )
+          .join('')
+      })
+      .join('')
+  }
+  function closeSite() {
+    panel.hidden = true
+    sites.querySelector('.picked')?.classList.remove('picked')
+  }
+  function tap(point, target) {
+    const marker = target.closest('[data-site]')
+    const wasSelected = marker?.classList.contains('picked')
+    closeSite()
+    if (measuring) {
+      if (points.length === 2) points.length = 0
+      points.push(point)
+      drawRange()
+      return
+    }
+    if (!marker || wasSelected) return
+    const { site, index } = marker.dataset
+    const [name, , , description] = categories[site]
+    const [x, y] = data[site][index]
+    marker.classList.add('picked')
+    panel.hidden = false
+    panel.innerHTML = `<button aria-label="关闭点位">×</button><b>${name} · ${Number(index) + 1}</b>
+      <p>${description}</p><small>X ${x}　Y ${y} m</small>`
+    panel.querySelector('button').onclick = closeSite
+  }
+  mapControls(root, map, {
+    tap,
+    drag(index, point) {
+      points[index] = point
+      drawRange()
+    },
+  })
+  find('select').onchange = (e) => {
+    current = e.target.value
+    tactical(root)
+  }
+  toggle.onclick = () => {
+    closeSite()
+    measuring = !measuring
+    points.length = 0
+    drawRange()
+  }
+  clear.onclick = () => {
+    points.length = 0
+    drawRange()
+  }
+  find('.layers').onclick = (e) => {
+    const key = e.target.closest('button')?.dataset.layer
+    if (!key) return
+    closeSite()
+    if (visible.has(key)) visible.delete(key)
+    else visible.add(key)
+    drawLayers()
+  }
+  drawLayers()
+}

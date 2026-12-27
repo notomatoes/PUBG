@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents } from '../lib/members.js'
 import { ApiError, lookup, sync } from '../lib/pubg.js'
 import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
-import { load, save, replay, routes, fillDeaths, saveTimelines } from '../lib/store.js'
+import { load, save, replay, routes, readProfiles, fillDeaths, saveTimelines } from '../lib/store.js'
 import { routeMap } from '../web/stats.js'
 
 const AUTO_SYNC_INTERVAL = 10 * 60 * 1000
@@ -37,14 +37,14 @@ async function view(state, forcePresence = false) {
 }
 
 // Preview deployments can read the public scoreboard without production credentials.
-async function preview(res, id, onlyPresence, team) {
+async function preview(res, params) {
   const url = new URL('https://pubg.huopijiu.com/api/sync')
-  if (id) url.searchParams.set('match', id)
-  if (team !== null) url.searchParams.set('team', team)
-  if (onlyPresence) url.searchParams.set('presence', '1')
+  for (const key of ['match', 'team', 'detail', 'presence', 'profile', 'vs']) {
+    if (params.has(key)) url.searchParams.set(key, params.get(key))
+  }
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
   const result = await response.json()
-  if (!id && !onlyPresence && response.ok) result.readOnly = true
+  if (result.matches && response.ok) result.readOnly = true
   return res.status(response.status).json(result)
 }
 
@@ -59,9 +59,27 @@ export default async function handler(req, res) {
     const onlyPresence = params.get('presence') === '1'
     if (process.env.VERCEL_ENV === 'preview') {
       if (req.method !== 'GET') throw new ApiError(405, '预览环境仅支持查看战绩')
-      return await preview(res, id, onlyPresence, team)
+      return await preview(res, params)
     }
     const { state, etag } = await load()
+    if (req.method === 'GET' && params.has('profile')) {
+      const names = [params.get('profile'), params.get('vs')]
+      const members = names.map((name) => state.members.findIndex((p) => p.name === name))
+      if (members[0] < 0) throw new ApiError(404, '未找到该小队成员')
+      const index = await readProfiles()
+      const games = {}
+      for (const match of state.matches) {
+        const profiles = index[match.id]
+        if (!profiles) continue
+        const roster = matchRoster(match, state.members)
+        const [mine, other] = members.map((member) => {
+          const i = roster.findIndex((p) => p.member === member)
+          return i < 0 ? null : profiles[match.players[i].id]
+        })
+        if (mine || other) games[match.id] = { mine, other: other?.guns }
+      }
+      return res.json({ games })
+    }
     if (req.method === 'GET' && id) {
       const match = state.matches.find((m) => m.id === id)
       if (!match) throw new ApiError(404, '没有找到这场对局')
@@ -75,7 +93,8 @@ export default async function handler(req, res) {
         const entries = match.players.filter((p) => String(p.team) === team).map((p) => [p.name, tracks[p.id] ?? []])
         return res.json({ routes: Object.fromEntries(entries) })
       }
-      return res.json(memberEvents(await replay(match), roster))
+      const events = memberEvents(await replay(match), roster)
+      return res.json(params.get('detail') === '1' ? events : events.filter((e) => e.kind !== 'damage'))
     }
     if (req.method === 'GET' && onlyPresence) {
       const statusMap = await fetchSteamStatuses(state.members.map((p) => p.steamId))
@@ -85,7 +104,7 @@ export default async function handler(req, res) {
       const { action, name, auto, steamId, aliasName } = req.body || {}
       let added
       if (action === 'sync') {
-        const hasPending = Boolean(state.pending || state.pendingLogs)
+        const hasPending = Boolean(state.pending || state.pendingLogs || state.pendingReplays?.length)
         const cooldown = hasPending ? 30000 : auto ? AUTO_SYNC_INTERVAL : MANUAL_COOLDOWN
         const lastCheck = Math.max(state.updated || 0, checkedAt)
         if (lastCheck > Date.now() - cooldown) return res.json(await view(state, !auto))
@@ -140,10 +159,15 @@ export default async function handler(req, res) {
         await save(state, etag)
       } else {
         const result = await sync(state, added, 120)
-        const deaths = await fillDeaths(state, deadline)
-        if (result.changed || deaths.changed) await save(state, etag)
-        const unarchived = result.addedMatches.filter((m) => !deaths.filledIds.has(m.id))
-        if (unarchived.length) await saveTimelines(unarchived, deadline)
+        const pending = new Set(state.pendingReplays)
+        for (const match of result.addedMatches) pending.add(match.id)
+        if (pending.size) {
+          const matches = state.matches.filter((match) => pending.has(match.id))
+          state.pendingReplays = await saveTimelines(matches, deadline)
+        }
+        const deathsChanged = await fillDeaths(state, deadline)
+        const archiveChanged = pending.size !== (state.pendingReplays?.length ?? 0)
+        if (result.changed || deathsChanged || archiveChanged) await save(state, etag)
       }
       return res.json(await view(state, action === 'steam' || action === 'sync'))
     }
