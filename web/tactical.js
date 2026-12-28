@@ -32,19 +32,35 @@ export function measure(a, b) {
 
 function measurement(points) {
   const [a, b] = points
-  const line = b ? `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>` : ''
+  const line = b
+    ? `<line class="measure-shadow" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>
+       <line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`
+    : ''
   const label = b
     ? `<g transform="translate(${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2})">
-    <g class="map-symbol"><rect x="-37" y="-41" width="74" height="25" rx="4"/>
-    <text y="-24">${measure(a, b).meters} m</text></g></g>`
+    <g class="map-symbol measure-tag"><rect x="-29" y="-30" width="58" height="20" rx="3"/>
+    <text y="-16">${measure(a, b).meters} m</text></g></g>`
     : ''
   const handles = points
-    .map(
-      ([x, y], i) => `<g transform="translate(${x} ${y})">
-    <g class="map-symbol" data-handle="${i}"><circle r="19" fill="transparent"/>
-    <circle r="12" fill="${i ? '#ff927e' : '#ffd360'}" stroke="#111"/>
-    <text y="4">${i ? 'B' : 'A'}</text></g></g>`,
-    )
+    .map(([x, y], i) => {
+      const tone = i ? '#ff8a73' : '#ffd360'
+      const tag = i ? 'B' : 'A'
+      return `<g transform="translate(${x} ${y})">
+    <g class="map-symbol measure-pin" data-handle="${i}">
+      <circle r="16" fill="transparent"/>
+      <line class="cross-shadow" x1="-8" y1="0" x2="-3" y2="0"/>
+      <line class="cross-shadow" x1="3" y1="0" x2="8" y2="0"/>
+      <line class="cross-shadow" x1="0" y1="-8" x2="0" y2="-3"/>
+      <line class="cross-shadow" x1="0" y1="3" x2="0" y2="8"/>
+      <line class="cross-${i ? 'b' : 'a'}" x1="-8" y1="0" x2="-3" y2="0"/>
+      <line class="cross-${i ? 'b' : 'a'}" x1="3" y1="0" x2="8" y2="0"/>
+      <line class="cross-${i ? 'b' : 'a'}" x1="0" y1="-8" x2="0" y2="-3"/>
+      <line class="cross-${i ? 'b' : 'a'}" x1="0" y1="3" x2="0" y2="8"/>
+      <circle r="3" fill="${tone}" stroke="#0b0d11" stroke-width="1.2"/>
+      <g class="pin-badge"><rect x="7" y="-17" width="14" height="14" rx="2" fill="#0d0f13" stroke="${tone}" stroke-width="1"/>
+      <text x="14" y="-7" fill="${tone}">${tag}</text></g>
+    </g></g>`
+    })
     .join('')
   return line + label + handles
 }
@@ -67,7 +83,13 @@ export function tactical(root) {
     <div class="atlas">
       <div class="atlas-stage">
         ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
-        ${zoomTools}
+        <div class="atlas-dock">
+          <div class="range-controls">
+            <button id="measure" aria-pressed="true">迫击炮测距</button>
+            <button id="clear-range" hidden>清除</button>
+          </div>
+          ${zoomTools}
+        </div>
       </div>
       <aside class="atlas-panel">
         <div class="panel-block">
@@ -78,10 +100,6 @@ export function tactical(root) {
             .join('')}</select>
         </div>
         <div class="panel-block">
-          <div class="range-controls">
-            <button id="measure" aria-pressed="true">迫击炮测距</button>
-            <button id="clear-range" hidden>清除</button>
-          </div>
           <div class="reading" aria-live="polite"></div>
         </div>
         <div class="panel-block panel-layers">
@@ -131,12 +149,12 @@ export function tactical(root) {
     }
     sites.innerHTML = [...visible]
       .map((key) => {
-        const [name, symbol, color] = categories[key]
+        const [name, , color] = categories[key]
         return data[key]
           .map(
             ([x, y], i) => `<g transform="translate(${x} ${y})">
-        <g class="map-symbol" data-site="${key}" data-index="${i}" fill="${color}">
-        <title>${name}</title><circle r="10"/><text y="4">${symbol}</text></g></g>`,
+        <g class="map-symbol site-dot" data-site="${key}" data-index="${i}" fill="${color}">
+        <title>${name}</title><circle class="hit" r="10" fill="transparent"/><circle class="dot" r="4.5"/></g></g>`,
           )
           .join('')
       })
