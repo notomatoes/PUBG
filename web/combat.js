@@ -1,4 +1,5 @@
 import { combatStats, filterEvents } from './stats.js'
+import { weaponBadgeHtml, weaponIcon } from './weapons.js'
 
 const labels = { key: '关键事件', kill: '淘汰', knock: '击倒', revive: '救援', damage: '伤害' }
 const symbols = { kill: '×', knock: '↓', revive: '+', damage: '•' }
@@ -21,15 +22,17 @@ export function combatView(root, match, player, escape, clock) {
     const type = row.kind ?? 'kill'
     const highlight = (name) => (names.size ? names.has(name) : name === player.name)
     const actor = (name) => `<span class="${highlight(name) ? 'accent' : ''}">${escape(name)}</span>`
+    const badge = row.weapon ? weaponBadgeHtml(row.weapon, { head: row.head, escape, showName: true }) : ''
+    const hasIcon = Boolean(row.weapon && weaponIcon(row.weapon))
     const parts = [
-      row.weapon,
       row.damage && row.damage + ' 伤害',
-      row.head && '爆头',
-      row.meters != null && row.meters + ' m',
+      !hasIcon && row.head && '爆头',
+      row.meters != null && row.meters > 0 && row.meters + ' m',
     ].filter(Boolean)
+    const meta = parts.length ? `<span class="fight-meta">${escape(parts.join(' · '))}</span>` : ''
     return `<time>${clock(row.at)}</time><span class="duel">${actor(row.from)}
-      <b style="color:${tones[type]}">${labels[type]}</b>${actor(row.to)}</span>
-      <small>${escape(parts.join(' · '))}</small>`
+      <b class="fight-verb" style="color:${tones[type]}">${labels[type]}</b>${actor(row.to)}</span>
+      <span class="fight-detail">${badge}${meta}</span>`
   }
 
   function pins() {
@@ -147,7 +150,11 @@ export function combatView(root, match, player, escape, clock) {
     const weaponChips =
       weapons.length > 1
         ? `<div class="tags weapon-chips" hidden><button type="button" data-weapon="">全部</button>${weapons
-            .map((w) => `<button type="button" data-weapon="${escape(w)}">${escape(w)}</button>`)
+            .map((w) => {
+              const icon = weaponIcon(w)
+              const img = icon ? `<img class="kf-icon kf-chip" src="${icon}" alt="" loading="lazy">` : ''
+              return `<button type="button" data-weapon="${escape(w)}">${img}<span>${escape(w)}</span></button>`
+            })
             .join('')}</div>`
         : ''
     root.innerHTML = `<div class="heading"><h2>战斗记录 <small class="event-count"></small></h2>${weaponToggle}</div>

@@ -22,6 +22,7 @@ import { formatETag, getObject, putObject, PreconditionFailedError, signRequest 
 import { parseMatch, metaPending, sync, syncMeta } from '../lib/pubg.js'
 import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
+import { weaponIcon } from '../web/weapons.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -764,4 +765,17 @@ test('clan and survival mastery metadata sync respects rate limit, deduplicates 
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('weaponIcon resolves official PUBG killfeed silhouettes across weapons, throwables, and hazards', () => {
+  assert.equal(weaponIcon('AKM'), '/icons/ak47.webp')
+  assert.equal(weaponIcon('M416'), '/icons/hk416.webp')
+  assert.equal(weaponIcon('手雷'), '/icons/grenade.webp')
+  assert.equal(weaponIcon('燃烧瓶'), '/icons/molotov.webp')
+  assert.equal(weaponIcon('闪光弹'), '/icons/flashbang.webp')
+  assert.equal(weaponIcon('平底锅'), '/icons/pan.webp')
+  assert.equal(weaponIcon('蓝圈'), '/icons/kf-bluezone.webp')
+  assert.equal(weaponIcon('轰炸区'), '/icons/kf-redzone.webp')
+  assert.equal(weaponIcon('BP_PickupTruck_A_01_C'), '/icons/kf-vehicle.webp')
+  assert.equal(weaponIcon('UnknownMysteryWeapon'), '')
 })

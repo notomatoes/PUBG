@@ -994,15 +994,15 @@ async function detail(id) {
           .sort((a, b) => b[1].drive + b[1].ride - (a[1].drive + a[1].ride))
         if (!cars.length) return
         el.innerHTML =
-          '<span>本局载具</span>' +
+          '<span class="veh-strip-title"><img class="kf-icon kf-veh" src="/icons/kf-vehicle.webp" alt="">本局载具</span>' +
           cars
             .slice(0, 4)
             .map(([name, v]) => {
-              const parts = []
-              if (v.drive) parts.push('驾 ' + fmtKm(v.drive))
-              if (v.ride) parts.push('乘 ' + fmtKm(v.ride))
-              if (v.maxSpeed) parts.push(v.maxSpeed + ' km/h')
-              return `<b>${escape(name)} <small>${parts.join(' · ')}</small></b>`
+              const stats = []
+              if (v.drive) stats.push('<em class="v-drive">驾 ' + fmtKm(v.drive) + '</em>')
+              if (v.ride) stats.push('<em class="v-ride">乘 ' + fmtKm(v.ride) + '</em>')
+              if (v.maxSpeed) stats.push('<em class="v-speed">' + v.maxSpeed + ' km/h</em>')
+              return `<div class="veh-chip"><b>${escape(name)}</b><span>${stats.join('')}</span></div>`
             })
             .join('')
         el.hidden = false

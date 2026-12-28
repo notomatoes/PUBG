@@ -1,5 +1,6 @@
 import { battleMap } from './stats.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
+import { weaponIcon } from './weapons.js'
 
 export function weaponStats(games) {
   const totals = new Map()
@@ -49,11 +50,20 @@ export function seatStats(games) {
 }
 
 const SEAT_META = [
-  { key: 'driver', num: 1, label: '主驾', color: '255,188,39', hex: '#ffbc27' },
-  { key: 'front', num: 2, label: '副驾', color: '116,201,255', hex: '#74c9ff' },
-  { key: 'rearL', num: 3, label: '左后', color: '82,238,159', hex: '#52ee9f' },
-  { key: 'rearR', num: 4, label: '右后', color: '255,147,126', hex: '#ff937e' },
+  { key: 'driver', num: 1, label: '主驾', hex: '#ffbc27', low: '#3b3019', high: '#ffbc27', inkHigh: '#121212' },
+  { key: 'front', num: 2, label: '副驾', hex: '#63bfff', low: '#1b2d3b', high: '#48a4e6', inkHigh: '#0c1116' },
+  { key: 'rearL', num: 3, label: '左后', hex: '#52ee9f', low: '#173226', high: '#35c97f', inkHigh: '#0b140f' },
+  { key: 'rearR', num: 4, label: '右后', hex: '#ff8a73', low: '#38201d', high: '#e86f58', inkHigh: '#140c0a' },
 ]
+
+function mixHex(a, b, t) {
+  const c = Math.max(0, Math.min(1, t))
+  const parse = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  const [r1, g1, b1] = parse(a)
+  const [r2, g2, b2] = parse(b)
+  const hex = (n) => Math.round(n).toString(16).padStart(2, '0')
+  return '#' + hex(r1 + (r2 - r1) * c) + hex(g1 + (g2 - g1) * c) + hex(b1 + (b2 - b1) * c)
+}
 
 function carSeatHUD(name, seats, byTrips, isSecond, escape) {
   const field = byTrips ? 'trips' : 'meters'
@@ -61,30 +71,70 @@ function carSeatHUD(name, seats, byTrips, isSecond, escape) {
   const peak = Math.max(1, ...seats.map((s) => s[field]))
   if (!total) return ''
   const fav = seats.reduce((best, s, i) => (s[field] > seats[best][field] ? i : best), 0)
-  const cells = SEAT_META.map((meta, i) => {
+  const pads = [
+    { x: 40, y: 78, w: 46, h: 42 },
+    { x: 94, y: 78, w: 46, h: 42 },
+    { x: 40, y: 128, w: 46, h: 42 },
+    { x: 94, y: 128, w: 46, h: 42 },
+  ]
+  const seatSvg = SEAT_META.map((meta, i) => {
+    const val = seats[i][field]
+    const ratio = val ? Math.pow(val / peak, 0.72) : 0
+    const fill = val ? mixHex(meta.low, meta.high, ratio) : '#20242c'
+    const stroke = i === fav ? meta.hex : val ? mixHex('#383e4a', meta.hex, 0.55) : '#303540'
+    const ink = ratio > 0.58 ? meta.inkHigh : '#eef1f6'
+    const pct = total ? Math.round((val * 100) / total) : 0
+    const p = pads[i]
+    const tip = `${meta.num}号位 ${meta.label} · ${fmtKm(seats[i].meters)} · ${seats[i].trips} 次 (${pct}%)`
+    return `<g>
+      <title>${tip}</title>
+      <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${i === fav ? 2.5 : 1.5}"/>
+      <text x="${p.x + p.w / 2}" y="${p.y + 18}" text-anchor="middle" fill="${ink}" font-family="Barlow, sans-serif" font-size="13" font-weight="700">${pct}%</text>
+      <text x="${p.x + p.w / 2}" y="${p.y + 33}" text-anchor="middle" fill="${ink}" font-family="PingFang SC, sans-serif" font-size="10" font-weight="700">${meta.num} ${meta.label}</text>
+    </g>`
+  }).join('')
+  const legend = SEAT_META.map((meta, i) => {
     const val = seats[i][field]
     const pct = total ? Math.round((val * 100) / total) : 0
-    const alpha = val ? (0.2 + 0.72 * (val / peak)).toFixed(2) : '0.07'
     const detail = byTrips ? seats[i].trips + ' 次' : fmtKm(seats[i].meters)
-    const tip = `${meta.num}号位 ${meta.label} · ${fmtKm(seats[i].meters)} · ${seats[i].trips} 次 (${pct}%)`
-    return `<div class="seat-cell${i === fav ? ' is-top' : ''}" style="--seat-rgb:${meta.color};--seat-hex:${meta.hex};--heat:${alpha}" title="${tip}">
-      <span class="seat-label"><em>${meta.num}</em>${meta.label}</span>
-      <strong>${pct}%</strong>
+    return `<div class="seat-stat${i === fav ? ' is-top' : ''}">
+      <span class="seat-dot" style="background:${meta.hex}"></span>
+      <span class="seat-name">${meta.num} ${meta.label}</span>
+      <b>${pct}%</b>
       <small>${detail}</small>
     </div>`
   }).join('')
   return `<div class="seat-card${isSecond ? ' is-second' : ''}">
-    <div class="seat-head"><b>${escape(name)}</b><span>常坐 ${SEAT_META[fav].label}</span></div>
-    <div class="car-hud" role="img" aria-label="${escape(name)} 载具常坐位置热力图">
-      <i class="car-wheel fl" aria-hidden="true"></i>
-      <i class="car-wheel fr" aria-hidden="true"></i>
-      <i class="car-wheel rl" aria-hidden="true"></i>
-      <i class="car-wheel rr" aria-hidden="true"></i>
-      <div class="car-chassis">
-        <div class="car-hood" aria-hidden="true"><span></span><span></span></div>
-        <div class="car-cabin">${cells}</div>
-        <div class="car-trunk" aria-hidden="true"></div>
-      </div>
+    <div class="seat-head"><b>${escape(name)}</b><span style="color:${SEAT_META[fav].hex}">常坐 ${SEAT_META[fav].label}</span></div>
+    <div class="car-hud-wrap">
+      <svg class="car-svg" viewBox="0 0 180 220" role="img" aria-label="${escape(name)} 载具常坐位置热力图">
+        <!-- Tires -->
+        <rect x="14" y="42" width="13" height="36" rx="5" fill="#0d0f13" stroke="#474e5d" stroke-width="1.5"/>
+        <rect x="153" y="42" width="13" height="36" rx="5" fill="#0d0f13" stroke="#474e5d" stroke-width="1.5"/>
+        <rect x="14" y="144" width="13" height="36" rx="5" fill="#0d0f13" stroke="#474e5d" stroke-width="1.5"/>
+        <rect x="153" y="144" width="13" height="36" rx="5" fill="#0d0f13" stroke="#474e5d" stroke-width="1.5"/>
+        <!-- Side mirrors -->
+        <path d="M27 72 L12 68 L14 78 L27 78 Z" fill="#2b303c" stroke="#535a6b" stroke-width="1.2"/>
+        <path d="M153 72 L168 68 L166 78 L153 78 Z" fill="#2b303c" stroke="#535a6b" stroke-width="1.2"/>
+        <!-- Chassis silhouette -->
+        <path d="M52 14 C72 8 108 8 128 14 C146 20 156 36 156 58 L156 176 C156 196 144 208 124 210 L56 210 C36 208 24 196 24 176 L24 58 C24 36 34 20 52 14 Z" fill="#1e222b" stroke="#535a6b" stroke-width="2"/>
+        <!-- Hood crease & headlights -->
+        <path d="M46 22 Q90 15 134 22" fill="none" stroke="#363c4b" stroke-width="1.5"/>
+        <rect x="38" y="18" width="24" height="5" rx="2.5" fill="#ffe28a"/>
+        <rect x="118" y="18" width="24" height="5" rx="2.5" fill="#ffe28a"/>
+        <!-- Front windshield -->
+        <path d="M37 52 Q90 42 143 52 L138 69 Q90 62 42 69 Z" fill="#11141a" stroke="#3b4252" stroke-width="1.3"/>
+        <!-- Cabin floor -->
+        <rect x="34" y="72" width="112" height="104" rx="10" fill="#13161c" stroke="#2d323e" stroke-width="1.2"/>
+        <!-- Seats -->
+        ${seatSvg}
+        <!-- Rear glass -->
+        <path d="M42 180 Q90 186 138 180 L142 195 Q90 201 38 195 Z" fill="#11141a" stroke="#3b4252" stroke-width="1.3"/>
+        <!-- Taillights -->
+        <rect x="39" y="203" width="24" height="4" rx="2" fill="#e0584a"/>
+        <rect x="117" y="203" width="24" height="4" rx="2" fill="#e0584a"/>
+      </svg>
+      <div class="seat-legend">${legend}</div>
     </div>
   </div>`
 }
@@ -125,6 +175,8 @@ function arsenalCard(root, rows, names, escape) {
       <div class="gun-list">${guns
         .slice(0, expanded ? guns.length : 6)
         .map((name) => {
+          const icon = weaponIcon(name)
+          const gunImg = icon ? `<img class="kf-icon kf-list" src="${icon}" alt="" loading="lazy">` : ''
           const bars = names
             .map((_, i) => {
               const n = value(name, i)
@@ -133,7 +185,7 @@ function arsenalCard(root, rows, names, escape) {
               return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? text : '—'}</span></div>`
             })
             .join('')
-          return `<div class="gun"><b>${escape(name)}</b><div>${bars}</div></div>`
+          return `<div class="gun"><b class="gun-label">${gunImg}<span>${escape(name)}</span></b><div>${bars}</div></div>`
         })
         .join('')}</div>
       <button class="more-guns" data-expand ${guns.length <= 6 ? 'hidden' : ''}>${
@@ -168,11 +220,19 @@ function arsenalCard(root, rows, names, escape) {
     }
     const summary = names
       .map((name, i) => {
-        const list = [...stats[i].values()]
-        const drive = list.reduce((s, v) => s + v.drive, 0)
-        const ride = list.reduce((s, v) => s + v.ride, 0)
-        const top = list.reduce((m, v) => Math.max(m, v.maxSpeed), 0)
-        return `<span>${escape(name)} · 驾 ${fmtKm(drive)} / 乘 ${fmtKm(ride)}${top ? ' · ' + top + ' km/h' : ''}</span>`
+        const list = [...stats[i].entries()]
+        const drive = list.reduce((s, [, v]) => s + v.drive, 0)
+        const ride = list.reduce((s, [, v]) => s + v.ride, 0)
+        const top = list.reduce((m, [, v]) => Math.max(m, v.maxSpeed), 0)
+        const favCar = [...list].sort((a, b) => b[1].drive - a[1].drive || b[1].trips - a[1].trips)[0]?.[0] || '—'
+        return `<div class="veh-summary-card${i === 1 ? ' is-second' : ''}">
+          <div class="veh-summary-head"><b>${escape(name)}</b><small>${escape(favCar)}</small></div>
+          <div class="veh-summary-nums">
+            <span><em>驾</em>${fmtKm(drive)}</span>
+            <span><em>乘</em>${fmtKm(ride)}</span>
+            <span><em>极速</em>${top ? top + ' km/h' : '—'}</span>
+          </div>
+        </div>`
       })
       .join('')
     const seatLists = [
@@ -194,9 +254,9 @@ function arsenalCard(root, rows, names, escape) {
       <div class="sub-metrics"><div class="tags">${metricButtons
         .map(([k, label]) => `<button data-car-stat="${k}" aria-pressed="${k === carMetric}">${label}</button>`)
         .join('')}</div></div>
-      <div class="gun-legend">${summary}</div>
+      <div class="veh-summary-grid">${summary}</div>
       ${seatSection}
-      <div class="gun-list">${cars
+      <div class="gun-list veh-list">${cars
         .slice(0, expanded ? cars.length : 6)
         .map((name) => {
           const bars = names
@@ -205,7 +265,7 @@ function arsenalCard(root, rows, names, escape) {
               return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? format(n) : '—'}</span></div>`
             })
             .join('')
-          return `<div class="gun"><b>${escape(name)}</b><div>${bars}</div></div>`
+          return `<div class="gun"><b class="veh-label"><img class="kf-icon kf-veh" src="/icons/kf-vehicle.webp" alt="" loading="lazy"><span>${escape(name)}</span></b><div>${bars}</div></div>`
         })
         .join('')}</div>
       <button class="more-guns" data-expand ${cars.length <= 6 ? 'hidden' : ''}>${

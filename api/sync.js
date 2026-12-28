@@ -183,6 +183,20 @@ export default async function handler(req, res) {
             }
             target.aliases = [...(target.aliases || []), { id: added.id, name: added.attributes.name }]
           }
+        } else if (action === 'promote') {
+          const target = state.members.find((p) => p.name === name)
+          if (!target) throw new ApiError(404, '未找到该小队成员')
+          const aliases = target.aliases || []
+          const idx = aliases.findIndex((a) => a.name.toLowerCase() === String(aliasName || '').toLowerCase())
+          if (idx < 0) throw new ApiError(404, '未找到要提升的关联账号')
+          const promoted = aliases[idx]
+          const oldPrimary = { id: target.id, name: target.name }
+          target.id = promoted.id
+          target.name = promoted.name
+          target.aliases = [...aliases.slice(0, idx), oldPrimary, ...aliases.slice(idx + 1)]
+          delete target.clanId
+          delete target.mastery
+          state.updated = Date.now()
         } else if (action === 'backfill') {
           const index = await readProfiles()
           const cutoff = Date.now() - 14 * 86400000
@@ -197,7 +211,7 @@ export default async function handler(req, res) {
           return res.json({ processed: targets.length, remaining: Math.max(0, missing.length - targets.length) })
         } else throw new ApiError(400, '未知操作')
       }
-      if (action === 'remove' || action === 'steam') {
+      if (action === 'remove' || action === 'steam' || action === 'promote') {
         await save(state, etag)
       } else {
         const result = await sync(state, added, 120)
