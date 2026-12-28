@@ -1,6 +1,10 @@
 import { battleMap, customMaps } from './stats.js'
 import { locations } from './locations.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
+import { drawContours, formatElev, hasTopo, loadContours, loadElev, sampleElev } from './topo.js'
+
+const MORTAR_MIN = 121
+const MORTAR_MAX = 700
 
 const categories = {
   secretRooms: ['密室', '密', '#ffd56b', '搜集地图对应的钥匙或门禁卡后进入。'],
@@ -30,7 +34,45 @@ export function measure(a, b) {
   return { meters, bearing }
 }
 
-function measurement(points) {
+// High-arc ballistic solution for PUBG mortar (flat max range 700m, dial 121-700m).
+// dh = targetElev - mortarElev (>0 uphill increases dial range; <0 downhill decreases it).
+export function mortarRange(distance, elevA, elevB) {
+  if (!Number.isFinite(elevA) || !Number.isFinite(elevB)) {
+    return {
+      dh: null,
+      adjusted: distance,
+      delta: 0,
+      reachable: true,
+      hasElev: false,
+      status: distance < MORTAR_MIN ? 'low' : distance > MORTAR_MAX ? 'high' : 'ok',
+    }
+  }
+  const dh = elevB - elevA
+  if (distance <= 0) {
+    return { dh: Math.round(dh), adjusted: 0, delta: 0, reachable: true, hasElev: true, status: 'low' }
+  }
+  const disc = MORTAR_MAX * MORTAR_MAX - distance * distance - 2 * MORTAR_MAX * dh
+  if (disc < 0) {
+    return { dh: Math.round(dh), adjusted: null, delta: null, reachable: false, hasElev: true, status: 'unreachable' }
+  }
+  const tanTheta = (MORTAR_MAX + Math.sqrt(disc)) / distance
+  const adjusted = Math.round((MORTAR_MAX * 2 * tanTheta) / (1 + tanTheta * tanTheta))
+  return {
+    dh: Math.round(dh),
+    adjusted,
+    delta: adjusted - distance,
+    reachable: true,
+    hasElev: true,
+    status: adjusted < MORTAR_MIN ? 'low' : adjusted > MORTAR_MAX ? 'high' : 'ok',
+  }
+}
+
+function signed(value) {
+  if (!value) return '0'
+  return (value > 0 ? '+' : '−') + Math.abs(value)
+}
+
+function measurement(points, labelText) {
   const [a, b] = points
   const line = b
     ? `<line class="measure-shadow" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>
@@ -38,8 +80,8 @@ function measurement(points) {
     : ''
   const label = b
     ? `<g transform="translate(${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2})">
-    <g class="map-symbol measure-tag"><rect x="-29" y="-30" width="58" height="20" rx="3"/>
-    <text y="-16">${measure(a, b).meters} m</text></g></g>`
+    <g class="map-symbol measure-tag"><rect x="-32" y="-30" width="64" height="20" rx="3"/>
+    <text y="-16">${labelText}</text></g></g>`
     : ''
   const handles = points
     .map(([x, y], i) => {
@@ -66,12 +108,15 @@ function measurement(points) {
 }
 
 let current = 'Baltic_Main'
+let showContours = true
 
 export function tactical(root) {
   const maps = customMaps.filter((m) => m.extent)
   const info = maps.find((m) => m.id === current)
+  const mapKey = info.en.toLowerCase()
   const map = battleMap(current)
-  const data = locations[info.en.toLowerCase()] ?? {}
+  const data = locations[mapKey] ?? {}
+  const topoSupported = hasTopo(mapKey)
   const keys = Object.keys(categories).filter((key) => data[key]?.length)
   const visible = new Set(
     keys.filter((key) => ['gliders', 'secretRooms', 'secret_room', 'tunnels'].includes(key)),
@@ -79,6 +124,13 @@ export function tactical(root) {
   if (!visible.size && keys.length) visible.add(keys[0])
   const points = []
   let measuring = true
+  let elevData = null
+  let contourData = null
+  const creditText = topoSupported
+    ? '滚轮缩放 · 拖拽移动 · 地形 pubgtopo · 点位快照 2026.12'
+    : keys.length
+      ? '滚轮缩放 · 拖拽移动 · 点位快照 2026.12'
+      : '滚轮缩放 · 拖拽移动 · 暂无点位'
   root.innerHTML = `<section class="tactical">
     <div class="atlas">
       <aside class="atlas-panel">
@@ -92,6 +144,13 @@ export function tactical(root) {
         <div class="panel-block">
           <div class="reading" aria-live="polite"></div>
         </div>
+        ${
+          topoSupported
+            ? `<div class="panel-block topo-controls">
+          <button id="toggle-contours" aria-pressed="${showContours}">等高线 <small>10m / 50m</small></button>
+        </div>`
+            : ''
+        }
         <div class="panel-block panel-layers">
           <div class="layers-head">点位图层</div>
           <div class="layers tags">${keys
@@ -102,10 +161,10 @@ export function tactical(root) {
             .join('')}</div>
           <div class="site-info" hidden></div>
         </div>
-        <small class="atlas-credit">${keys.length ? '滚轮缩放 · 拖拽移动 · 点位快照 2026.12' : '滚轮缩放 · 拖拽移动 · 暂无点位'}</small>
+        <small class="atlas-credit">${creditText}</small>
       </aside>
       <div class="atlas-stage">
-        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
+        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>', '<canvas class="contour-layer" aria-hidden="true"></canvas>')}
         <div class="atlas-dock">
           <div class="range-controls">
             <button id="measure" aria-pressed="true">迫击炮测距</button>
@@ -113,6 +172,7 @@ export function tactical(root) {
           </div>
           ${zoomTools}
         </div>
+        <div class="atlas-cursor" hidden></div>
       </div>
     </div></section>`
   const find = (selector) => root.querySelector(selector)
@@ -121,28 +181,60 @@ export function tactical(root) {
   const sites = find('.sites')
   const toggle = find('#measure')
   const clear = find('#clear-range')
+  const contourBtn = find('#toggle-contours')
+  const contourCanvas = find('.contour-layer')
+  const cursorBox = find('.atlas-cursor')
+  const svgEl = find('.route-map svg')
+
+  function statusBadge(status) {
+    if (status === 'low') return '<span class="range-tag is-low">低于最小射程 121m</span>'
+    if (status === 'high') return '<span class="range-tag is-high">超出最大射程 700m</span>'
+    if (status === 'unreachable') return '<span class="range-tag is-high">超出射界</span>'
+    return '<span class="range-tag is-ok">射程内 121–700m</span>'
+  }
+
   function drawRange() {
     toggle.setAttribute('aria-pressed', measuring)
     root.querySelector('.route-map').classList.toggle('ranging', measuring)
     clear.hidden = !points.length
     readout.hidden = !measuring
-    find('.measurement').innerHTML = measurement(points)
+    const elevA = points[0] ? sampleElev(elevData, map.extent, points[0]) : null
+    const elevB = points[1] ? sampleElev(elevData, map.extent, points[1]) : null
     if (points.length < 2) {
-      const hint = points.length ? '点目标点 B（可拖动 A）' : '点击起点 A，再点目标 B'
+      find('.measurement').innerHTML = measurement(points, '')
+      const hint = points.length
+        ? `点目标点 B（可拖动 A）${elevA != null ? ` · A ${formatElev(elevA)}` : ''}`
+        : '点击起点 A，再点目标 B'
       readout.innerHTML = `<div class="reading-num is-idle">—</div><div class="reading-hint">${hint}</div>`
-    } else {
-      const { meters, bearing } = measure(...points)
-      const deg = meters ? String(bearing).padStart(3, '0') + '°' : '—'
-      const status =
-        meters < 121
-          ? '<span class="range-tag is-low">低于最小射程 121m</span>'
-          : meters > 700
-            ? '<span class="range-tag is-high">超出最大射程 700m</span>'
-            : '<span class="range-tag is-ok">射程内 121–700m</span>'
-      readout.innerHTML = `<div class="reading-num"><strong>${meters}</strong><span>m</span></div>
-        <div class="reading-sub"><b>${deg}</b>${status}</div>`
+      return
     }
+    const { meters, bearing } = measure(...points)
+    const sol = mortarRange(meters, elevA, elevB)
+    const deg = meters ? String(bearing).padStart(3, '0') + '°' : '—'
+    const labelText = !sol.reachable ? '不可达' : `${sol.adjusted} m`
+    find('.measurement').innerHTML = measurement(points, labelText)
+    const mainNum = !sol.reachable
+      ? '<div class="reading-num is-unreachable"><strong>不可达</strong></div>'
+      : `<div class="reading-num"><strong>${sol.adjusted}</strong><span>m</span></div>`
+    let extra = ''
+    if (sol.hasElev) {
+      const dhClass = sol.dh > 0 ? 'is-up' : sol.dh < 0 ? 'is-down' : ''
+      const adjText = sol.reachable ? `${signed(sol.delta)} m` : '—'
+      extra = `<div class="reading-meta">
+        <div><span>平面</span><b>${meters} m</b></div>
+        <div><span>修正</span><b>${adjText}</b></div>
+        <div><span>高程</span><b>${Math.round(elevA)} → ${Math.round(elevB)} m</b></div>
+        <div><span>高差</span><b class="${dhClass}">${signed(sol.dh)} m</b></div>
+      </div>`
+    } else {
+      const note = topoSupported ? '正在加载高程数据…' : '该地图暂无等高线/高程数据'
+      extra = `<div class="reading-note">${note}</div>`
+    }
+    readout.innerHTML = `${mainNum}
+      <div class="reading-sub"><b>${deg}</b>${statusBadge(sol.status)}</div>
+      ${extra}`
   }
+
   function drawLayers() {
     for (const button of root.querySelectorAll('[data-layer]')) {
       button.setAttribute('aria-pressed', visible.has(button.dataset.layer))
@@ -160,10 +252,12 @@ export function tactical(root) {
       })
       .join('')
   }
+
   function closeSite() {
     panel.hidden = true
     sites.querySelector('.picked')?.classList.remove('picked')
   }
+
   function tap(point, target) {
     const marker = target.closest('[data-site]')
     const wasSelected = marker?.classList.contains('picked')
@@ -178,20 +272,37 @@ export function tactical(root) {
     const { site, index } = marker.dataset
     const [name, , , description] = categories[site]
     const [x, y] = data[site][index]
+    const elev = sampleElev(elevData, map.extent, [x, y])
     marker.classList.add('picked')
     panel.hidden = false
     panel.innerHTML = `<button aria-label="关闭点位">×</button><b>${name} · ${Number(index) + 1}</b>
-      <p>${description}</p><small>X ${x}　Y ${y} m</small>`
+      <p>${description}</p><small>X ${x}　Y ${y} m${elev != null ? `　${formatElev(elev)}` : ''}</small>`
     panel.querySelector('button').onclick = closeSite
   }
-  mapControls(root, map, {
+
+  const controls = mapControls(root, map, {
     fill: true,
     tap,
     drag(index, point) {
       points[index] = point
       drawRange()
     },
+    onView(view) {
+      drawContours(contourCanvas, contourData, map.extent, view, topoSupported && showContours)
+    },
   })
+
+  svgEl.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return
+    const pt = controls.position(e)
+    const elev = sampleElev(elevData, map.extent, pt)
+    cursorBox.hidden = false
+    cursorBox.textContent = `X ${Math.round(pt[0])}  Y ${Math.round(pt[1])}${elev != null ? ` · ${formatElev(elev)}` : ''}`
+  })
+  svgEl.addEventListener('pointerleave', () => {
+    cursorBox.hidden = true
+  })
+
   find('#tactical-map').onchange = (e) => {
     current = e.target.value
     tactical(root)
@@ -206,6 +317,13 @@ export function tactical(root) {
     points.length = 0
     drawRange()
   }
+  if (contourBtn) {
+    contourBtn.onclick = () => {
+      showContours = !showContours
+      contourBtn.setAttribute('aria-pressed', showContours)
+      drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
+    }
+  }
   find('.layers').onclick = (e) => {
     const key = e.target.closest('button')?.dataset.layer
     if (!key) return
@@ -214,6 +332,20 @@ export function tactical(root) {
     else visible.add(key)
     drawLayers()
   }
+
   drawLayers()
   drawRange()
+
+  if (topoSupported) {
+    loadElev(mapKey).then((loaded) => {
+      if (!contourCanvas.isConnected) return
+      elevData = loaded
+      drawRange()
+    })
+    loadContours(mapKey, map.extent).then((loaded) => {
+      if (!contourCanvas.isConnected) return
+      contourData = loaded
+      drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
+    })
+  }
 }

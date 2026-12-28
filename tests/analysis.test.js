@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { analyzeReplay, countDeaths, formatVehicleName, mergeVehicles, vehicleName } from '../lib/replay.js'
 import { saveTimelines } from '../lib/store.js'
 import { combatStats, mapInfo } from '../web/stats.js'
 import { dwellSamples, seatStats, vehicleStats, weaponStats } from '../web/profile.js'
 import { locations } from '../web/locations.js'
-import { measure } from '../web/tactical.js'
+import { measure, mortarRange } from '../web/tactical.js'
+import { hasTopo, sampleElev } from '../web/topo.js'
 
 const match = {
   id: 'game',
@@ -90,6 +93,60 @@ test('measurements use world meters and bearings clockwise from north', () => {
   for (const { extent } of Object.values(mapInfo).filter((info) => info.extent)) {
     assert.equal(measure([0, 0], [extent / 2, 0]).meters, extent / 2)
   }
+})
+
+test('mortarRange adjusts dial setting for elevation changes and checks reachability', () => {
+  // Without elevation data falls back cleanly to horizontal distance
+  assert.deepEqual(mortarRange(400, null, null), {
+    dh: null,
+    adjusted: 400,
+    delta: 0,
+    reachable: true,
+    hasElev: false,
+    status: 'ok',
+  })
+  // Level ground leaves distance unchanged
+  assert.equal(mortarRange(400, 50, 50).adjusted, 400)
+  // Uphill increases required dial setting; downhill decreases it
+  assert.deepEqual(mortarRange(400, 10, 60), {
+    dh: 50,
+    adjusted: 417,
+    delta: 17,
+    reachable: true,
+    hasElev: true,
+    status: 'ok',
+  })
+  assert.deepEqual(mortarRange(400, 60, 10), {
+    dh: -50,
+    adjusted: 386,
+    delta: -14,
+    reachable: true,
+    hasElev: true,
+    status: 'ok',
+  })
+  // Downhill slightly beyond 700m flat range is reachable; uphill near 700m is unreachable
+  assert.equal(mortarRange(710, 50, 25).adjusted, 690)
+  assert.equal(mortarRange(680, 0, 25).reachable, false)
+  assert.equal(mortarRange(680, 0, 25).status, 'unreachable')
+  assert.equal(mortarRange(100, 0, 0).status, 'low')
+  assert.equal(mortarRange(700, 0, 0).status, 'ok')
+})
+
+test('bundled topographic elevation and contour assets are valid and align with competitive maps', () => {
+  for (const key of ['erangel', 'miramar', 'taego', 'rondo']) {
+    assert.equal(hasTopo(key), true)
+    const elevBuf = gunzipSync(readFileSync(`web/topo/${key}.elev.gz`))
+    assert.equal(elevBuf.subarray(0, 4).toString(), 'ELV1')
+    const n = elevBuf.readUInt32LE(4)
+    assert.equal(elevBuf.length, 8 + n * n * 2)
+    const elev = { n, z: new Int16Array(elevBuf.buffer, elevBuf.byteOffset + 8, n * n) }
+    const val = sampleElev(elev, 8160, [4080, 4080])
+    assert.ok(Number.isFinite(val))
+    const ctrBuf = gunzipSync(readFileSync(`web/topo/${key}.contours.gz`))
+    assert.equal(ctrBuf.subarray(0, 4).toString(), 'CTR1')
+    assert.ok(ctrBuf.readUInt32LE(4) > 500)
+  }
+  assert.equal(hasTopo('vikendi'), false)
 })
 
 test('resource coordinates are in bounds for their own maps', () => {

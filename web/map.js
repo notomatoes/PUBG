@@ -6,18 +6,19 @@ export const zoomTools = `<div class="route-tools">
       <button data-zoom="all">全图</button>
     </div>`
 
-export function mapCanvas(map, layers) {
+export function mapCanvas(map, layers, extra = '') {
   return `<div class="route-map">
         <svg tabindex="0" aria-label="${map.name}地图，可用加减键缩放，方向键移动">
           <image width="${map.extent}" height="${map.extent}"/>
           ${layers}
         </svg>
+        ${extra}
       </div>`
 }
 
 // The image and tracks share one viewBox in map meters. Zoom around the
 // cursor or pinch midpoint so the place under the pointer stays in view.
-export function mapControls(container, map, { tap, drag, fill = false } = {}) {
+export function mapControls(container, map, { tap, drag, fill = false, onView } = {}) {
   const { extent } = map
   const svg = container.querySelector('.route-map svg')
   const image = svg.querySelector('image')
@@ -66,6 +67,8 @@ export function mapControls(container, map, { tap, drag, fill = false } = {}) {
     svg.setAttribute('viewBox', [x, y, viewW, viewH].join(' '))
     svg.style.setProperty('--marker', Math.min(viewW, viewH) / 100 + 'px')
     scaleSymbols()
+    const { cw, ch } = dims()
+    onView?.({ x, y, viewW, viewH, cw, ch })
     container.querySelector('[data-zoom="in"]').disabled = fill ? scale >= 16 : scale <= extent / 16
     container.querySelector('[data-zoom="out"]').disabled = fill ? scale <= 1 : scale >= extent
   }
@@ -190,6 +193,11 @@ export function mapControls(container, map, { tap, drag, fill = false } = {}) {
   return {
     fit,
     svg,
+    position,
+    getView() {
+      const { cw, ch } = dims()
+      return { x, y, viewW, viewH, cw, ch }
+    },
     focus([cx, cy]) {
       const side = Math.min(fill ? Math.min(viewW, viewH) : scale, extent / 5)
       if (fill) {

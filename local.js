@@ -10,6 +10,7 @@ const types = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ttf': 'font/ttf',
+  '.gz': 'application/octet-stream',
 }
 createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname
