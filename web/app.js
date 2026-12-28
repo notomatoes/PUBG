@@ -743,6 +743,7 @@ function render() {
   const standalone = isTeam || tab === 'match' || tab === 'tactical'
   hero.hidden = standalone
   filtersBar.hidden = standalone
+  document.body.classList.toggle('is-tactical', tab === 'tactical')
   $('status').hidden = standalone && (data != null || tab !== 'match')
   if (leavingTeam) teamView.unmount()
   if (tab === 'tactical') {

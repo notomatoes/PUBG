@@ -17,7 +17,7 @@ export function mapCanvas(map, layers) {
 
 // The image and tracks share one viewBox in map meters. Zoom around the
 // cursor or pinch midpoint so the place under the pointer stays in view.
-export function mapControls(container, map, { tap, drag } = {}) {
+export function mapControls(container, map, { tap, drag, fill = false } = {}) {
   const { extent } = map
   const svg = container.querySelector('.route-map svg')
   const image = svg.querySelector('image')
@@ -30,22 +30,48 @@ export function mapControls(container, map, { tap, drag } = {}) {
   const pointers = new Map()
   let x = 0
   let y = 0
-  let size = extent
+  let viewW = extent
+  let viewH = extent
+  let scale = 1
 
-  function scaleSymbols() {
-    if (svg.clientWidth) svg.style.setProperty('--unit', size / svg.clientWidth)
+  function dims() {
+    return { cw: svg.clientWidth || 1, ch: svg.clientHeight || 1 }
   }
-  new ResizeObserver(scaleSymbols).observe(svg)
+  function baseScale() {
+    const { cw, ch } = dims()
+    return fill ? Math.min(cw / extent, ch / extent) : cw / extent
+  }
+  function spanAt(nextScale) {
+    if (!fill) return { w: nextScale, h: nextScale }
+    const { cw, ch } = dims()
+    const px = baseScale() * nextScale
+    return { w: cw / px, h: ch / px }
+  }
+  function clampAxis(val, span) {
+    return span >= extent ? (extent - span) / 2 : clamp(val, 0, extent - span)
+  }
+  function scaleSymbols() {
+    if (!svg.clientWidth) return
+    svg.style.setProperty('--unit', viewW / svg.clientWidth)
+  }
 
-  function setView(left, top, width) {
-    size = width
-    x = clamp(left, 0, extent - size)
-    y = clamp(top, 0, extent - size)
-    svg.setAttribute('viewBox', [x, y, size, size].join(' '))
-    svg.style.setProperty('--marker', size / 100 + 'px')
+  function setView(left, top, nextScale) {
+    const maxScale = fill ? 16 : extent / 16
+    scale = fill ? clamp(nextScale, 1, maxScale) : clamp(nextScale, maxScale, extent)
+    const { w, h } = spanAt(scale)
+    viewW = w
+    viewH = h
+    x = clampAxis(left, viewW)
+    y = clampAxis(top, viewH)
+    svg.setAttribute('viewBox', [x, y, viewW, viewH].join(' '))
+    svg.style.setProperty('--marker', Math.min(viewW, viewH) / 100 + 'px')
     scaleSymbols()
-    container.querySelector('[data-zoom="in"]').disabled = size <= extent / 16
-    container.querySelector('[data-zoom="out"]').disabled = size >= extent
+    container.querySelector('[data-zoom="in"]').disabled = fill ? scale >= 16 : scale <= extent / 16
+    container.querySelector('[data-zoom="out"]').disabled = fill ? scale <= 1 : scale >= extent
+  }
+
+  function reset() {
+    setView(0, 0, fill ? 1 : extent)
   }
 
   function fit(points) {
@@ -56,22 +82,37 @@ export function mapControls(container, map, { tap, drag } = {}) {
     const width = Math.max(...xs) - left
     const height = Math.max(...ys) - top
     const side = clamp(Math.max(width, height) * 1.25, extent / 8, extent)
-    setView(left + (width - side) / 2, top + (height - side) / 2, side)
+    if (fill) {
+      const nextZ = clamp(extent / side, 1, 16)
+      const { w, h } = spanAt(nextZ)
+      setView(left + (width - w) / 2, top + (height - h) / 2, nextZ)
+    } else {
+      setView(left + (width - side) / 2, top + (height - side) / 2, side)
+    }
   }
 
   function zoom(factor, anchorX = 0.5, anchorY = 0.5, dx = 0, dy = 0) {
-    const next = clamp(size / factor, extent / 16, extent)
-    setView(x + (size - next) * anchorX - dx * next, y + (size - next) * anchorY - dy * next, next)
+    const nextScale = fill ? clamp(scale * factor, 1, 16) : clamp(scale / factor, extent / 16, extent)
+    const { w, h } = spanAt(nextScale)
+    setView(x + (viewW - w) * anchorX - dx * w, y + (viewH - h) * anchorY - dy * h, nextScale)
   }
+
+  new ResizeObserver(() => {
+    if (!fill) return scaleSymbols()
+    const cx = x + viewW / 2
+    const cy = y + viewH / 2
+    const { w, h } = spanAt(scale)
+    setView(cx - w / 2, cy - h / 2, scale)
+  }).observe(svg)
 
   container.querySelector('[data-zoom="in"]').onclick = () => zoom(1.5)
   container.querySelector('[data-zoom="out"]').onclick = () => zoom(1 / 1.5)
-  container.querySelector('[data-zoom="all"]').onclick = () => setView(0, 0, extent)
+  container.querySelector('[data-zoom="all"]').onclick = reset
   svg.addEventListener(
     'wheel',
     (event) => {
       if (event.deltaY === 0 || (!event.ctrlKey && matchMedia('(pointer: coarse)').matches)) return
-      if ((size === extent && event.deltaY > 0) || (size === extent / 16 && event.deltaY < 0)) return
+      if (!fill && ((scale === extent && event.deltaY > 0) || (scale === extent / 16 && event.deltaY < 0))) return
       event.preventDefault()
       const rect = svg.getBoundingClientRect()
       const factor = Math.exp(clamp(-event.deltaY * 0.003, -0.5, 0.5))
@@ -92,8 +133,8 @@ export function mapControls(container, map, { tap, drag } = {}) {
   function position(event) {
     const rect = svg.getBoundingClientRect()
     return [
-      clamp(x + ((event.clientX - rect.left) * size) / rect.width, 0, extent),
-      clamp(y + ((event.clientY - rect.top) * size) / rect.height, 0, extent),
+      clamp(x + ((event.clientX - rect.left) * viewW) / rect.width, 0, extent),
+      clamp(y + ((event.clientY - rect.top) * viewH) / rect.height, 0, extent),
     ]
   }
   svg.onpointerdown = (event) => {
@@ -119,7 +160,7 @@ export function mapControls(container, map, { tap, drag } = {}) {
       if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return
       press.moved = true
       if (press.handle != null) return drag?.(Number(press.handle), position(event))
-      if (size === extent && event.pointerType === 'touch') {
+      if (!fill && scale === extent && event.pointerType === 'touch') {
         window.scrollBy(0, (before.y - after.y) * svg.clientHeight)
         return
       }
@@ -141,17 +182,23 @@ export function mapControls(container, map, { tap, drag } = {}) {
     else if (event.key === '-') zoom(1 / 1.5)
     else if (Object.hasOwn(steps, event.key)) {
       const [dx, dy] = steps[event.key]
-      setView(x + (dx * size) / 8, y + (dy * size) / 8, size)
+      setView(x + (dx * viewW) / 8, y + (dy * viewH) / 8, scale)
     } else return
     event.preventDefault()
   }
-  setView(0, 0, extent)
+  reset()
   return {
     fit,
     svg,
     focus([cx, cy]) {
-      const side = Math.min(size, extent / 5)
-      setView(cx - side / 2, cy - side / 2, side)
+      const side = Math.min(fill ? Math.min(viewW, viewH) : scale, extent / 5)
+      if (fill) {
+        const nextZ = clamp(extent / side, 1, 16)
+        const { w, h } = spanAt(nextZ)
+        setView(cx - w / 2, cy - h / 2, nextZ)
+      } else {
+        setView(cx - side / 2, cy - side / 2, side)
+      }
     },
   }
 }

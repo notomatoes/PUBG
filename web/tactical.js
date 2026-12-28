@@ -62,28 +62,39 @@ export function tactical(root) {
   )
   if (!visible.size && keys.length) visible.add(keys[0])
   const points = []
-  let measuring = false
-  root.innerHTML = `<section class="tactical card">
-    <div class="heading"><select aria-label="战术地图">${maps
-      .map(
-        (m) => `<option value="${m.id}" ${m.id === current ? 'selected' : ''}>${m.name} · ${m.size}</option>`,
-      )
-      .join('')}</select>
-      ${zoomTools}</div>
+  let measuring = true
+  root.innerHTML = `<section class="tactical">
     <div class="atlas">
-      ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
-      <aside>
-        <div class="range-controls"><button id="measure" aria-pressed="false">迫击炮测距</button>
-          <button id="clear-range" hidden>清除</button></div>
-        <div class="reading" aria-live="polite" hidden></div>
-        <div class="layers tags">${keys
-          .map((key) => {
-            const [name, , color] = categories[key]
-            return `<button data-layer="${key}" style="--tone:${color}">${name} <small>${data[key].length}</small></button>`
-          })
-          .join('')}</div>
-        <div class="site-info" hidden></div>
-        <small>${keys.length ? '点位快照 2026.12 · PUBGIntel / ziphow' : '暂无已核实的点位'}</small>
+      <div class="atlas-stage">
+        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
+        ${zoomTools}
+      </div>
+      <aside class="atlas-panel">
+        <div class="panel-block">
+          <select id="tactical-map" aria-label="战术地图">${maps
+            .map(
+              (m) => `<option value="${m.id}" ${m.id === current ? 'selected' : ''}>${m.name} · ${m.size}</option>`,
+            )
+            .join('')}</select>
+        </div>
+        <div class="panel-block">
+          <div class="range-controls">
+            <button id="measure" aria-pressed="true">迫击炮测距</button>
+            <button id="clear-range" hidden>清除</button>
+          </div>
+          <div class="reading" aria-live="polite"></div>
+        </div>
+        <div class="panel-block panel-layers">
+          <div class="layers-head">点位图层</div>
+          <div class="layers tags">${keys
+            .map((key) => {
+              const [name, , color] = categories[key]
+              return `<button data-layer="${key}" style="--tone:${color}">${name} <small>${data[key].length}</small></button>`
+            })
+            .join('')}</div>
+          <div class="site-info" hidden></div>
+        </div>
+        <small class="atlas-credit">${keys.length ? '滚轮缩放 · 拖拽移动 · 点位快照 2026.12' : '滚轮缩放 · 拖拽移动 · 暂无点位'}</small>
       </aside>
     </div></section>`
   const find = (selector) => root.querySelector(selector)
@@ -99,10 +110,19 @@ export function tactical(root) {
     readout.hidden = !measuring
     find('.measurement').innerHTML = measurement(points)
     if (points.length < 2) {
-      readout.textContent = points.length ? '选择目标点 B' : '选择起点 A'
+      const hint = points.length ? '点目标点 B（可拖动 A）' : '点击起点 A，再点目标 B'
+      readout.innerHTML = `<div class="reading-num is-idle">—</div><div class="reading-hint">${hint}</div>`
     } else {
       const { meters, bearing } = measure(...points)
-      readout.innerHTML = `<strong>${meters} m</strong> ${meters ? String(bearing).padStart(3, '0') + '°' : '—'}`
+      const deg = meters ? String(bearing).padStart(3, '0') + '°' : '—'
+      const status =
+        meters < 121
+          ? '<span class="range-tag is-low">低于最小射程 121m</span>'
+          : meters > 700
+            ? '<span class="range-tag is-high">超出最大射程 700m</span>'
+            : '<span class="range-tag is-ok">射程内 121–700m</span>'
+      readout.innerHTML = `<div class="reading-num"><strong>${meters}</strong><span>m</span></div>
+        <div class="reading-sub"><b>${deg}</b>${status}</div>`
     }
   }
   function drawLayers() {
@@ -147,13 +167,14 @@ export function tactical(root) {
     panel.querySelector('button').onclick = closeSite
   }
   mapControls(root, map, {
+    fill: true,
     tap,
     drag(index, point) {
       points[index] = point
       drawRange()
     },
   })
-  find('select').onchange = (e) => {
+  find('#tactical-map').onchange = (e) => {
     current = e.target.value
     tactical(root)
   }
@@ -176,4 +197,5 @@ export function tactical(root) {
     drawLayers()
   }
   drawLayers()
+  drawRange()
 }
