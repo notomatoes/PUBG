@@ -222,20 +222,30 @@ export function tactical(root) {
     const deg = meters ? String(bearing).padStart(3, '0') + '°' : '—'
     const labelText = !sol.reachable ? '不可达' : `${sol.adjusted} m`
     find('.measurement').innerHTML = measurement(points, labelText)
-    const mainNum = !sol.reachable
-      ? '<div class="reading-num is-unreachable"><strong>不可达</strong></div>'
-      : `<div class="reading-num"><strong>${sol.adjusted}</strong><span>m</span></div>`
+    let mainNum = ''
     let extra = ''
     if (sol.hasElev) {
       const dhClass = sol.dh > 0 ? 'is-up' : sol.dh < 0 ? 'is-down' : ''
-      const adjText = sol.reachable ? `${signed(sol.delta)} m` : '—'
+      const adjLabel = sol.reachable ? `修正 ${signed(sol.delta)}` : '修正'
+      const adjVal = !sol.reachable
+        ? '<div class="reading-num is-unreachable"><strong>不可达</strong></div>'
+        : `<div class="reading-num is-adj"><strong>${sol.adjusted}</strong><span>m</span></div>`
+      mainNum = `<div class="reading-pair">
+        <div class="reading-col">
+          <div class="reading-label">平面</div>
+          <div class="reading-num is-flat"><strong>${meters}</strong><span>m</span></div>
+        </div>
+        <div class="reading-col">
+          <div class="reading-label">${adjLabel}</div>
+          ${adjVal}
+        </div>
+      </div>`
       extra = `<div class="reading-meta">
-        <div><span>平面</span><b>${meters} m</b></div>
-        <div><span>修正</span><b>${adjText}</b></div>
         <div><span>高程</span><b>${Math.round(elevA)} → ${Math.round(elevB)} m</b></div>
         <div><span>高差</span><b class="${dhClass}">${signed(sol.dh)} m</b></div>
       </div>`
     } else {
+      mainNum = `<div class="reading-num"><strong>${meters}</strong><span>m</span></div>`
       const note = topoSupported ? '正在加载高程数据…' : '该地图暂无等高线/高程数据'
       extra = `<div class="reading-note">${note}</div>`
     }
