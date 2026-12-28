@@ -6,6 +6,7 @@ import {
   dpm,
   stats,
   playerRows,
+  latestChicken,
   localDate,
   dateRange,
   filterMatches,
@@ -561,6 +562,66 @@ function applyHeroPresence(index) {
   el.hidden = false
 }
 
+function chickenBanner(now) {
+  const win = latestChicken(data.matches, now)
+  if (!win) return ''
+  const { match: m, winners, totalKills, totalDamage, elapsedLabel } = win
+  const info = resolveMap(m.map)
+  const bg = info.image ? ' style="--chicken-map:url(' + escape(info.image) + ')"' : ''
+  const squad = winners
+    .map(
+      (p) =>
+        '<span class="chicken-player">' +
+        faceWithStatus(p.member) +
+        '<span><b>' +
+        escape(p.name) +
+        '</b><small>' +
+        p.kills +
+        ' 杀 · ' +
+        p.damage +
+        ' 伤</small></span></span>',
+    )
+    .join('')
+  return (
+    '<button type="button" class="card chicken-banner' +
+    (info.image ? ' has-map' : '') +
+    '" data-match="' +
+    escape(m.id) +
+    '"' +
+    bg +
+    '>' +
+    '<div class="chicken-main">' +
+    '<div class="chicken-eyebrow">' +
+    icon('trophy') +
+    '<span>最新吃鸡</span><em>' +
+    escape(elapsedLabel) +
+    '</em></div>' +
+    '<div class="chicken-title"><strong>' +
+    escape(info.name) +
+    '</strong><span>' +
+    label(m) +
+    ' · ' +
+    timestamp(m.date) +
+    '</span></div>' +
+    '</div>' +
+    '<div class="chicken-squad">' +
+    squad +
+    '</div>' +
+    '<div class="chicken-totals">' +
+    '<span><small>小队击杀</small><b>' +
+    totalKills +
+    '</b></span>' +
+    '<span><small>小队伤害</small><b>' +
+    totalDamage +
+    '</b></span>' +
+    '<span class="chicken-go">查看战局' +
+    icon('right') +
+    '</span>' +
+    '</div>' +
+    '</button>'
+  )
+}
+
 function render() {
   const hash = location.hash.slice(1)
   const nextTab = hash.startsWith('match/') ? 'match'
@@ -645,8 +706,9 @@ function render() {
     tab === 'history'
       ? ''
       : '<div class="layout">' + (comparing ? compareView() : ranking(matches)) + radar(selected.count) + '</div>'
+  const highlight = tab === 'home' ? chickenBanner(now) : ''
   const profile = tab === 'compare' ? '<div id="player-profile"></div>' : ''
-  $('content').innerHTML = upper + profile + history(rows)
+  $('content').innerHTML = highlight + upper + profile + history(rows)
   const chart = document.querySelector('.radar')
   if (chart && selected.count) {
     mountRadar(chart, board, data.members, member, comparing ? opponent : null, escape)

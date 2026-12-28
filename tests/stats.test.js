@@ -7,6 +7,7 @@ import {
   dpm,
   filterEvents,
   filterMatches,
+  latestChicken,
   pickRandomMap,
   playerRows,
   presenceLabel,
@@ -459,6 +460,41 @@ test('splitGroups splits evenly by team size or team count and supports balanced
     [500, 500],
   )
   assert.deepEqual(splitGroups([]), [])
+})
+
+test('latestChicken returns newest standard/ranked BR win, skips TDM/custom, and formats Beijing elapsed days', () => {
+  const refNow = Date.parse('2026-12-28T06:00:00Z')
+  const tdmWin = {
+    id: 'tdm-win',
+    date: '2026-12-27T15:00:00Z',
+    type: 'custom',
+    mode: 'tdm',
+    map: 'Boardwalk_Main',
+    players: [{ member: 0, name: 'A', rank: 1, kills: 30, damage: 3000 }],
+  }
+  const brWin = {
+    id: 'br-win',
+    date: '2026-12-24T15:08:00Z',
+    type: 'official',
+    mode: 'duo',
+    map: 'Chimera_Main',
+    players: [
+      { member: 1, name: 'HJJJJJJb', rank: 1, kills: 2, damage: 222 },
+      { member: 0, name: 'Voiddddddd', rank: 1, kills: 4, damage: 566 },
+    ],
+  }
+  const olderWin = { ...brWin, id: 'old-win', date: '2026-12-20T12:00:00Z' }
+  const result = latestChicken([tdmWin, olderWin, brWin], refNow)
+  assert.equal(result.match.id, 'br-win')
+  assert.deepEqual(
+    result.winners.map((p) => p.name),
+    ['Voiddddddd', 'HJJJJJJb'],
+  )
+  assert.equal(result.totalKills, 6)
+  assert.equal(result.totalDamage, 788)
+  assert.equal(result.daysAgo, 4)
+  assert.equal(result.elapsedLabel, '4 天前')
+  assert.equal(latestChicken([tdmWin], refNow), null)
 })
 
 test('pickRandomMap avoids immediate repeats when the pool has multiple maps', () => {

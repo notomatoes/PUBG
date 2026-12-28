@@ -191,6 +191,29 @@ export function playerRows(matches, member) {
   return rows
 }
 
+export function latestChicken(matches, now = Date.now()) {
+  let latest = null
+  for (const match of matches) {
+    if ((match.type !== 'official' && match.type !== 'competitive') || match.mode === 'tdm') continue
+    const winners = match.players
+      .filter((p) => p.member != null && p.rank === 1)
+      .sort((a, b) => (b.kills || 0) - (a.kills || 0) || (b.damage || 0) - (a.damage || 0))
+    if (!winners.length) continue
+    if (!latest || match.date.localeCompare(latest.match.date) > 0) {
+      latest = { match, winners }
+    }
+  }
+  if (!latest) return null
+  const dayMs = 86400000
+  const today = Date.parse(localDate(now) + 'T00:00:00Z')
+  const wonDay = Date.parse(localDate(latest.match.date) + 'T00:00:00Z')
+  const daysAgo = Math.max(0, Math.round((today - wonDay) / dayMs))
+  const elapsedLabel = daysAgo === 0 ? '今天' : daysAgo === 1 ? '昨天' : daysAgo + ' 天前'
+  const totalKills = latest.winners.reduce((sum, p) => sum + (p.kills || 0), 0)
+  const totalDamage = latest.winners.reduce((sum, p) => sum + (p.damage || 0), 0)
+  return { ...latest, totalKills, totalDamage, daysAgo, elapsedLabel }
+}
+
 export function dpm(damage, time) {
   return time > 0 ? (damage * 60) / time : NaN
 }
