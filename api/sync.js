@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
-import { matchRoster, memberEvents } from '../lib/members.js'
-import { ApiError, lookup, sync } from '../lib/pubg.js'
+import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
+import { ApiError, lookup, metaPending, sync } from '../lib/pubg.js'
 import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
 import { load, save, replay, routes, readProfiles, fillDeaths, saveTimelines } from '../lib/store.js'
 import { routeMap } from '../web/stats.js'
@@ -29,6 +29,7 @@ async function view(state, forcePresence = false) {
     season: state.season?.id,
     members: state.members.map((p) => p.name),
     presence: memberPresence(state.members, statusMap),
+    meta: memberMeta(state),
     matches: state.matches.map((m) => ({
       ...m,
       players: matchRoster(m, state.members),
@@ -127,7 +128,14 @@ export default async function handler(req, res) {
       let added
       if (action === 'sync') {
         const hasPending = Boolean(state.pending || state.pendingLogs || state.pendingReplays?.length)
-        const cooldown = hasPending ? 30000 : auto ? AUTO_SYNC_INTERVAL : MANUAL_COOLDOWN
+        const needsMeta = metaPending(state)
+        const cooldown = hasPending
+          ? 30000
+          : auto
+            ? needsMeta
+              ? 65000
+              : AUTO_SYNC_INTERVAL
+            : MANUAL_COOLDOWN
         const lastCheck = Math.max(state.updated || 0, checkedAt)
         if (lastCheck > Date.now() - cooldown) return res.json(await view(state, !auto))
         checkedAt = Date.now()

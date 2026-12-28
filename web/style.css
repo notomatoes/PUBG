@@ -233,7 +233,8 @@ nav .active:after {
   outline: 4px solid #13131399;
 }
 .intro {
-  gap: 12px;
+  gap: 8px 12px;
+  flex-wrap: wrap;
   color: #d9dce0;
   font: 700 16px/1.2 var(--display);
   letter-spacing: 1.4px;
@@ -2705,3 +2706,58 @@ footer.wrap {
   .gun span { min-width: 88px; }
   .fight { padding: 10px; }
 }
+
+/* Account level & clan metadata */
+.player-info {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.2;
+}
+.player-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.clan-tag {
+  font: 700 11px/1.2 var(--display);
+  letter-spacing: 0.4px;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.level-tag {
+  font: 700 10px/1.2 var(--display);
+  letter-spacing: 0.3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  background: #ffffff08;
+}
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font: 700 12px/1.25 var(--display);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.clan-pill {
+  color: var(--gold);
+  background: #2f2511;
+  border: 1px solid #ffbc2766;
+}
+.level-pill {
+  border: 1px solid currentColor;
+  background: #1a1c20cc;
+}
+.level-tag.t1, .level-pill.t1 { color: #b8c0cc; }
+.level-tag.t2, .level-pill.t2 { color: #d8a679; }
+.level-tag.t3, .level-pill.t3 { color: #80bde9; }
+.level-tag.t4, .level-pill.t4 { color: #ffbc27; }
+.level-tag.t5, .level-pill.t5 { color: #ff7e6b; }
+.versus-meta b { font-size: 15px; }

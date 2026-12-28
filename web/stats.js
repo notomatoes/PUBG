@@ -249,3 +249,50 @@ export function stats(matches, member) {
     distance: sum('longest') / divisor,
   }
 }
+
+export function formatMeta(meta) {
+  if (!meta) return null
+  const level = Number.isFinite(meta.level) ? meta.level : null
+  const tier = Number.isFinite(meta.tier) ? meta.tier : null
+  const levelInfo =
+    level != null
+      ? {
+          tier,
+          level,
+          score: (tier ?? 0) * 1000 + level,
+          text: tier != null ? 'T' + tier + ' Lv.' + level : 'Lv.' + level,
+          title:
+            (tier != null ? '生存熟练度 ' + tier + ' 阶 ' + level + ' 级' : '生存熟练度 ' + level + ' 级') +
+            (Number.isFinite(meta.totalMatches) ? ' · 累计 ' + meta.totalMatches + ' 场' : ''),
+        }
+      : null
+  const rawClan = meta.clan
+  const clan =
+    rawClan && (rawClan.tag || rawClan.name)
+      ? {
+          tag: rawClan.tag || '',
+          name: rawClan.name || '',
+          level: Number.isFinite(rawClan.level) ? rawClan.level : null,
+          members: Number.isFinite(rawClan.members) ? rawClan.members : null,
+          short: rawClan.tag ? '[' + rawClan.tag + ']' : rawClan.name,
+          full: [
+            rawClan.tag ? '[' + rawClan.tag + ']' : '',
+            rawClan.name,
+            Number.isFinite(rawClan.level) ? 'Lv.' + rawClan.level : '',
+            Number.isFinite(rawClan.members) ? rawClan.members + '人' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          title: [
+            rawClan.name,
+            rawClan.tag ? '[' + rawClan.tag + ']' : '',
+            Number.isFinite(rawClan.level) ? '公会 Lv.' + rawClan.level : '',
+            Number.isFinite(rawClan.members) ? rawClan.members + ' 人' : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      : null
+  if (!levelInfo && !clan) return null
+  return { level: levelInfo, clan }
+}

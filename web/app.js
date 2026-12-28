@@ -11,6 +11,7 @@ import {
   dateRange,
   filterMatches,
   presenceLabel,
+  formatMeta,
 } from './stats.js'
 import { createTeamView } from './team.js'
 import { mountRadar } from './radar.js'
@@ -75,6 +76,31 @@ const presenceTag = (i) => {
   )
 }
 const faceWithStatus = (i) => '<span class="avatar-wrap">' + face(i) + presenceDot(i) + '</span>'
+const playerMetaTags = (i) => {
+  const meta = formatMeta(data?.meta?.[i])
+  if (!meta) return ''
+  const clan = meta.clan
+    ? '<b class="clan-tag" title="' + escape(meta.clan.title) + '">' + escape(meta.clan.short) + '</b>'
+    : ''
+  const lvl = meta.level
+    ? '<span class="level-tag t' +
+      Math.min(5, Math.max(1, meta.level.tier ?? 1)) +
+      '" title="' +
+      escape(meta.level.title) +
+      '">' +
+      escape(meta.level.text) +
+      '</span>'
+    : ''
+  return '<span class="player-meta">' + clan + lvl + '</span>'
+}
+const playerIdentity = (i) =>
+  faceWithStatus(i) +
+  '<span class="player-info"><span class="player-name">' +
+  escape(data.members[i]) +
+  presenceTag(i) +
+  '</span>' +
+  playerMetaTags(i) +
+  '</span>'
 const title = (key, label) => '<h2>' + icon(key) + label + '</h2>'
 const label = (m) => escape((types[m.type] || m.type) + ' · ' + modeName(m.mode))
 const mapLabel = (m) => escape(resolveMap(m.map).name)
@@ -344,11 +370,8 @@ function ranking(matches) {
           '">' +
           (row.count ? i + 1 : '–') +
           '</span></td><td><button class="player">' +
-          faceWithStatus(n) +
-          '<span class="player-name">' +
-          escape(data.members[n]) +
-          presenceTag(n) +
-          '</span></button></td>' +
+          playerIdentity(n) +
+          '</button></td>' +
           Object.keys(carColumns)
             .map((k) => '<td class="' + (carSort === k ? 'accent' : '') + '">' + showVal(k) + '</td>')
             .join('') +
@@ -397,11 +420,8 @@ function ranking(matches) {
         '">' +
         (row.count ? i + 1 : '–') +
         '</span></td><td><button class="player">' +
-        faceWithStatus(n) +
-        '<span class="player-name">' +
-        escape(data.members[n]) +
-        presenceTag(n) +
-        '</span></button></td>' +
+        playerIdentity(n) +
+        '</button></td>' +
         Object.keys(columns)
           .map((k) => '<td class="' + (sort === k ? 'accent' : '') + '">' + value(row, k) + '</td>')
           .join('') +
@@ -471,6 +491,45 @@ function compareView() {
       )
     })
     .join('')
+  const myMeta = formatMeta(data.meta?.[member])
+  const otherMeta = formatMeta(data.meta?.[opponent])
+  const extraRows = []
+  if (myMeta?.level || otherMeta?.level) {
+    const a = myMeta?.level?.score ?? -1
+    const b = otherMeta?.level?.score ?? -1
+    extraRows.push(
+      '<div class="versus versus-meta"><b class="' +
+        (a > b ? 'accent' : '') +
+        '" title="' +
+        escape(myMeta?.level?.title || '') +
+        '">' +
+        escape(myMeta?.level?.text || '—') +
+        '</b><span>账号等级</span><b class="' +
+        (b > a ? 'blue' : '') +
+        '" title="' +
+        escape(otherMeta?.level?.title || '') +
+        '">' +
+        escape(otherMeta?.level?.text || '—') +
+        '</b></div>',
+    )
+  }
+  if (myMeta?.clan || otherMeta?.clan) {
+    extraRows.push(
+      '<div class="versus versus-meta"><b title="' +
+        escape(myMeta?.clan?.title || '') +
+        '">' +
+        escape(myMeta?.clan ? myMeta.clan.short + (myMeta.clan.level != null ? ' Lv.' + myMeta.clan.level : '') : '—') +
+        '</b><span>所属公会</span><b title="' +
+        escape(otherMeta?.clan?.title || '') +
+        '">' +
+        escape(
+          otherMeta?.clan
+            ? otherMeta.clan.short + (otherMeta.clan.level != null ? ' Lv.' + otherMeta.clan.level : '')
+            : '—',
+        ) +
+        '</b></div>',
+    )
+  }
   return (
     '<section class="card"><div class="heading versusTitle"><button id="swapPlayer">' +
     face(member) +
@@ -479,6 +538,7 @@ function compareView() {
     options +
     '</select></div>' +
     rows +
+    extraRows.join('') +
     '</section>'
   )
 }
@@ -560,6 +620,28 @@ function applyHeroPresence(index) {
   el.className = 'presence-pill is-' + info.state
   el.textContent = info.text
   el.hidden = false
+}
+
+function applyHeroMeta(index) {
+  const meta = formatMeta(data?.meta?.[index])
+  const levelEl = $('level-badge')
+  const clanEl = $('clan-badge')
+  if (meta?.level) {
+    levelEl.className = 'meta-pill level-pill t' + Math.min(5, Math.max(1, meta.level.tier ?? 1))
+    levelEl.textContent = meta.level.text
+    levelEl.title = meta.level.title
+    levelEl.hidden = false
+  } else {
+    levelEl.hidden = true
+  }
+  if (meta?.clan) {
+    clanEl.className = 'meta-pill clan-pill'
+    clanEl.textContent = meta.clan.full
+    clanEl.title = meta.clan.title
+    clanEl.hidden = false
+  } else {
+    clanEl.hidden = true
+  }
 }
 
 function chickenBanner(now) {
@@ -676,6 +758,7 @@ function render() {
   $('name').textContent = data.members[member] || '添加好友'
   $('face').className = 'avatar a' + (member % 4) + ' tone' + member
   applyHeroPresence(member)
+  applyHeroMeta(member)
   if (!data.members.length) {
     $('content').innerHTML = '<button id="first">添加第一位玩家</button>'
     return
@@ -751,11 +834,8 @@ function roster(edit) {
         '<div class="member"><button class="player" data-member="' +
         i +
         '">' +
-        faceWithStatus(i) +
-        '<span class="player-name">' +
-        escape(name) +
-        presenceTag(i) +
-        '</span></button><div class="member-actions">' +
+        playerIdentity(i) +
+        '</button><div class="member-actions">' +
         steamAction +
         removeAction +
         currentTag +

@@ -7,6 +7,7 @@ import {
   dpm,
   filterEvents,
   filterMatches,
+  formatMeta,
   latestChicken,
   pickRandomMap,
   playerRows,
@@ -18,9 +19,9 @@ import {
 } from '../web/stats.js'
 import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
 import { formatETag, getObject, putObject, PreconditionFailedError, signRequest } from '../lib/r2.js'
-import { parseMatch, sync } from '../lib/pubg.js'
+import { parseMatch, metaPending, sync, syncMeta } from '../lib/pubg.js'
 import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
-import { matchRoster, memberEvents } from '../lib/members.js'
+import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -580,7 +581,7 @@ test('permanent aliases merge alt accounts across matches, events, and sync', as
 
   const originalFetch = globalThis.fetch
   const state = {
-    members: [{ id: 'main', name: 'zzlovezxm', aliases: [{ id: 'alt', name: 'old-alt' }] }],
+    members: [{ id: 'main', name: 'zzlovezxm', aliases: [{ id: 'alt', name: 'old-alt' }], mastery: { tier: 2, level: 88, at: Date.now() } }],
     season: { id: 'season-1', at: Date.now() },
     pending: 0,
     updated: 1,
@@ -688,5 +689,79 @@ test('Cloudflare R2 client signs SigV4 requests and handles 404 / 412 cleanly', 
       if (prev[k] === undefined) delete process.env[k]
       else process.env[k] = prev[k]
     }
+  }
+})
+
+test('clan and survival mastery metadata sync respects rate limit, deduplicates clans, and formats cleanly', async () => {
+  const state = {
+    members: [
+      { id: 'p1', name: 'Alpha', clanId: 'clan-1' },
+      { id: 'p2', name: 'Beta', clanId: 'clan-1' },
+      { id: 'p3', name: 'Gamma', clanId: 'clan-gone' },
+    ],
+    clans: {
+      'clan-unused': { name: 'Old', tag: 'OLD', level: 1, memberCount: 2, at: Date.now() },
+    },
+    matches: [],
+  }
+  assert.equal(metaPending(state), true)
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    calls.push(href)
+    if (href.endsWith('/clans/clan-1')) {
+      return Response.json(
+        { data: { type: 'clan', id: 'clan-1', attributes: { clanName: 'Night Hawks', clanTag: 'NH', clanLevel: 12, clanMemberCount: 45 } } },
+        { headers: { 'x-ratelimit-remaining': '3' } },
+      )
+    }
+    if (href.endsWith('/clans/clan-gone')) {
+      return new Response('', { status: 404, headers: { 'x-ratelimit-remaining': '2' } })
+    }
+    if (href.endsWith('/players/p1/survival_mastery')) {
+      return Response.json(
+        { data: { type: 'survivalMasterySummary', id: 'p1', attributes: { tier: 3, level: 245, xp: 9800, totalMatchesPlayed: 812 } } },
+        { headers: { 'x-ratelimit-remaining': '1' } },
+      )
+    }
+    throw new Error('Unexpected fetch: ' + href)
+  }
+  try {
+    const changed = await syncMeta(state, 5)
+    assert.equal(changed, true)
+    // clan-unused pruned, clan-1 fetched once, clan-gone cached as missing, p1 mastery fetched, stops with 1 left
+    assert.equal(state.clans['clan-unused'], undefined)
+    assert.equal(state.clans['clan-gone'].missing, true)
+    assert.deepEqual(
+      calls.map((u) => u.replace('https://api.pubg.com/shards/steam/', '')),
+      ['clans/clan-1', 'clans/clan-gone', 'players/p1/survival_mastery'],
+    )
+    const meta = memberMeta(state)
+    assert.deepEqual(meta[0], {
+      tier: 3,
+      level: 245,
+      xp: 9800,
+      totalMatches: 812,
+      clan: { id: 'clan-1', name: 'Night Hawks', tag: 'NH', level: 12, members: 45 },
+    })
+    assert.equal(meta[1].tier, undefined)
+    assert.equal(meta[1].clan.tag, 'NH')
+    assert.equal(meta[2], null)
+
+    const formatted = formatMeta(meta[0])
+    assert.equal(formatted.level.text, 'T3 Lv.245')
+    assert.equal(formatted.level.score, 3245)
+    assert.match(formatted.level.title, /812 场/)
+    assert.equal(formatted.clan.short, '[NH]')
+    assert.equal(formatted.clan.full, '[NH] Night Hawks Lv.12 45人')
+    assert.equal(formatMeta(null), null)
+    // Still pending because p2 and p3 have no mastery yet
+    assert.equal(metaPending(state), true)
+    state.members[1].mastery = { tier: 1, level: 50, at: Date.now() }
+    state.members[2].mastery = { missing: true, at: Date.now() }
+    assert.equal(metaPending(state), false)
+  } finally {
+    globalThis.fetch = originalFetch
   }
 })
