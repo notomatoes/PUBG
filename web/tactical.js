@@ -108,7 +108,13 @@ function measurement(points, labelText) {
 }
 
 let current = 'Baltic_Main'
-let showContours = true
+let showContours = (() => {
+  try {
+    return localStorage.getItem('tactical-contours') === '1'
+  } catch {
+    return false
+  }
+})()
 
 export function tactical(root) {
   const maps = customMaps.filter((m) => m.extent)
@@ -147,7 +153,10 @@ export function tactical(root) {
         ${
           topoSupported
             ? `<div class="panel-block topo-controls">
-          <button id="toggle-contours" aria-pressed="${showContours}">等高线 <small>10m / 50m</small></button>
+          <button id="toggle-contours" type="button" role="switch" aria-checked="${showContours}">
+            <span class="switch-label">等高线 <small>10m / 50m</small></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
         </div>`
             : ''
         }
@@ -317,11 +326,29 @@ export function tactical(root) {
     points.length = 0
     drawRange()
   }
+  function ensureContours() {
+    if (!topoSupported || !showContours) {
+      drawContours(contourCanvas, contourData, map.extent, controls.getView(), false)
+      return
+    }
+    if (contourData) {
+      drawContours(contourCanvas, contourData, map.extent, controls.getView(), true)
+      return
+    }
+    loadContours(mapKey, map.extent).then((loaded) => {
+      if (!contourCanvas.isConnected) return
+      contourData = loaded
+      drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
+    })
+  }
   if (contourBtn) {
     contourBtn.onclick = () => {
       showContours = !showContours
-      contourBtn.setAttribute('aria-pressed', showContours)
-      drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
+      try {
+        localStorage.setItem('tactical-contours', showContours ? '1' : '0')
+      } catch {}
+      contourBtn.setAttribute('aria-checked', showContours)
+      ensureContours()
     }
   }
   find('.layers').onclick = (e) => {
@@ -342,10 +369,6 @@ export function tactical(root) {
       elevData = loaded
       drawRange()
     })
-    loadContours(mapKey, map.extent).then((loaded) => {
-      if (!contourCanvas.isConnected) return
-      contourData = loaded
-      drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
-    })
+    if (showContours) ensureContours()
   }
 }

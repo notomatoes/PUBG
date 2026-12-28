@@ -3162,29 +3162,68 @@ body.is-tactical footer {
 }
 .topo-controls button {
   width: 100%;
-  min-height: 36px;
+  min-height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 0 12px;
-  border-radius: 3px;
+  border-radius: 4px;
   border: 1px solid #353b48;
   background: #1c2029;
   color: #c8cfdb;
   font-size: 13px;
   font-weight: 700;
+  cursor: pointer;
+}
+.topo-controls button:hover {
+  border-color: #4f5769;
+  background: #222733;
+}
+.topo-controls .switch-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 .topo-controls button small {
   color: var(--muted);
   font-weight: 600;
 }
-.topo-controls button[aria-pressed=true] {
+.topo-controls .switch-track {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #333947;
+  border: 1px solid #495062;
+  transition: background 0.16s, border-color 0.16s;
+}
+.topo-controls .switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #c8cfdb;
+  transition: transform 0.16s, background 0.16s;
+}
+.topo-controls button[aria-checked=true] {
   color: #ffe08f;
   border-color: #a8832c;
   background: #2b2416;
 }
-.topo-controls button[aria-pressed=true] small {
+.topo-controls button[aria-checked=true] small {
   color: #e6c46d;
+}
+.topo-controls button[aria-checked=true] .switch-track {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.topo-controls button[aria-checked=true] .switch-thumb {
+  background: #121212;
+  transform: translateX(16px);
 }
 .reading-hint {
   margin-top: 8px;
