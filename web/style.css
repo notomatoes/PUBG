@@ -3168,6 +3168,8 @@ body.is-tactical footer {
 .measure-pin .cross-a { stroke: #ffd360; stroke-width: 1.4; }
 .measure-pin .cross-b { stroke: #ff8a73; stroke-width: 1.4; }
 .measure-pin .pin-badge text { font: 700 9.5px Barlow, sans-serif; }
+.measure-pin .pin-badge.is-a text { fill: #ffd360; }
+.measure-pin .pin-badge.is-b text { fill: #ff8a73; }
 .map-symbol[data-handle] { cursor: move; }
 .map-symbol[data-handle] circle:first-child { stroke: none; }
 .ranging svg { cursor: crosshair; }

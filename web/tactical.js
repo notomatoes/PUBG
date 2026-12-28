@@ -57,8 +57,8 @@ function measurement(points) {
       <line class="cross-${i ? 'b' : 'a'}" x1="0" y1="-8" x2="0" y2="-3"/>
       <line class="cross-${i ? 'b' : 'a'}" x1="0" y1="3" x2="0" y2="8"/>
       <circle r="3" fill="${tone}" stroke="#0b0d11" stroke-width="1.2"/>
-      <g class="pin-badge"><rect x="7" y="-17" width="14" height="14" rx="2" fill="#0d0f13" stroke="${tone}" stroke-width="1"/>
-      <text x="14" y="-7" fill="${tone}">${tag}</text></g>
+      <g class="pin-badge ${i ? 'is-b' : 'is-a'}"><rect x="7" y="-17" width="14" height="14" rx="2" fill="#0d0f13" stroke="${tone}" stroke-width="1"/>
+      <text x="14" y="-6.5">${tag}</text></g>
     </g></g>`
     })
     .join('')
