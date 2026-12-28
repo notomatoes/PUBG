@@ -250,6 +250,32 @@ export function stats(matches, member) {
   }
 }
 
+export const matchResultFilters = [
+  ['all', '全部'],
+  ['win', '吃鸡'],
+  ['top3', '前 3'],
+  ['top10', '前 10'],
+  ['k5', '5杀+'],
+  ['d500', '500伤+'],
+  ['k0', '0 杀'],
+  ['early', '速死'],
+]
+
+export function filterPlayerRows(rows, key = 'all') {
+  if (!key || key === 'all') return rows
+  return rows.filter(({ match: m, player: p }) => {
+    const br = m.mode !== 'tdm'
+    if (key === 'win') return p.rank === 1
+    if (key === 'top3') return br && p.rank >= 1 && p.rank <= 3
+    if (key === 'top10') return br && p.rank >= 1 && p.rank <= 10
+    if (key === 'k5') return p.kills >= 5
+    if (key === 'd500') return p.damage >= 500
+    if (key === 'k0') return p.kills === 0
+    if (key === 'early') return br && p.time > 0 && p.time < 180
+    return true
+  })
+}
+
 export function formatMeta(meta) {
   if (!meta) return null
   const level = Number.isFinite(meta.level) ? meta.level : null

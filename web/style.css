@@ -2432,26 +2432,51 @@ footer.wrap {
 }
 .heat-key, .gun-legend { justify-content: center; font-size: 13px; color: var(--muted); padding: 14px; }
 .heat-key i { background: linear-gradient(90deg,#1f9cff,#31f1dc,#ffe83c,#ff7618,#ff2c28); width: 40%; height: 6px; }
-.gun-legend { flex-wrap: wrap; background: #15171a; }
+.gun-legend {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  background: #14161b;
+  padding: 10px 16px;
+  gap: 10px 18px;
+  border-bottom: 1px solid var(--stroke);
+}
+.gun-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.gun-legend span::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
 .gun-legend span:first-child, .detail-bar button, .more-guns { color: var(--gold); }
 .gun-legend span + span { color: var(--blue); }
-.gun-list { padding: 0 18px; }
+.gun-list { padding: 0 16px; }
 .gun {
   display: grid;
-  grid-template-columns: 23% 1fr;
+  grid-template-columns: minmax(156px, 184px) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   border-bottom: 1px solid var(--stroke);
-  padding: 14px 0;
+  padding: 12px 0;
 }
 .gun b { overflow-wrap: anywhere; }
+.gun > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
 .gun > div > div {
   display: flex;
   align-items: center;
   color: #ddd;
   font-size: 12px;
   gap: 10px;
-  min-height: 24px;
+  min-height: 20px;
   font-variant-numeric: tabular-nums;
 }
 .gun i {
@@ -2459,10 +2484,11 @@ footer.wrap {
   height: 8px;
   border-radius: 2px;
   flex: 1;
+  min-width: 0;
   background: linear-gradient(to right, var(--bar) var(--width), #111318 var(--width));
 }
 .gun div + div i { --bar: var(--blue); }
-.gun span { min-width: 95px; text-align: right; }
+.gun > div span { min-width: 96px; text-align: right; flex: none; }
 .more-guns {
   display: flex;
   margin: 14px auto;
@@ -2531,10 +2557,37 @@ footer.wrap {
   color: #dfe3ea;
 }
 .sub-metrics {
-  padding: 10px 16px 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--stroke);
 }
 .sub-metrics .tags {
   margin: 0;
+}
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 18px 12px;
+  border-bottom: 1px solid var(--stroke);
+}
+.history-filters button {
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 13px;
+}
+.chip-count {
+  font-style: normal;
+  font: 700 11px/1 var(--display);
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: #171a20;
+  color: #a9b0be;
+  font-variant-numeric: tabular-nums;
+}
+.history-filters button[aria-pressed='true'] .chip-count {
+  background: #141414;
+  color: var(--gold);
 }
 .vehicle-summary {
   display: flex;
@@ -2626,11 +2679,13 @@ footer.wrap {
 }
 .kf-list {
   height: 20px;
-  max-width: 58px;
+  width: 54px;
+  object-fit: contain;
 }
 .kf-veh {
-  height: 17px;
-  max-width: 30px;
+  height: 18px;
+  width: 28px;
+  object-fit: contain;
 }
 .weapon-badge {
   display: inline-flex;
@@ -2652,13 +2707,16 @@ footer.wrap {
 .gun-label, .veh-label {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   min-width: 0;
+  font-size: 13px;
 }
 .gun-label span, .veh-label span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  min-width: 0;
 }
 
 /* Vehicle summary & sleek top-down tactical 4-seat car HUD */
@@ -2907,8 +2965,13 @@ footer.wrap {
   .route-tools button:last-child { width: 46px; }
   .tactical .heading, #player-profile .heading { padding: 10px; }
   .tactical select { min-width: 0; max-width: calc(100% - 135px); padding-inline: 6px; }
-  .gun { font-size: 13px; gap: 5px; }
-  .gun span { min-width: 88px; }
+  .gun {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .gun > div span { min-width: 88px; }
+  .history-filters { padding: 8px 12px 10px; }
   .fight { padding: 10px; }
 }
 

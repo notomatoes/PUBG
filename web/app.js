@@ -10,6 +10,8 @@ import {
   localDate,
   dateRange,
   filterMatches,
+  filterPlayerRows,
+  matchResultFilters,
   presenceLabel,
   formatMeta,
 } from './stats.js'
@@ -116,6 +118,7 @@ let member = 0,
   sort = 'damage',
   carSort = 'drive',
   boardMode = 'stats',
+  matchFilter = 'all',
   limit = 10,
   filter = ''
 let tab = 'home'
@@ -544,7 +547,28 @@ function compareView() {
 }
 
 function history(rows) {
-  const items = rows
+  const filtered = filterPlayerRows(rows, matchFilter)
+  const chips = rows.length
+    ? '<div class="tags history-filters" role="group" aria-label="对局结果筛选">' +
+      matchResultFilters
+        .map(([k, name]) => {
+          const count = filterPlayerRows(rows, k).length
+          return (
+            '<button type="button" data-match-filter="' +
+            k +
+            '" aria-pressed="' +
+            (matchFilter === k) +
+            '">' +
+            name +
+            '<em class="chip-count">' +
+            count +
+            '</em></button>'
+          )
+        })
+        .join('') +
+      '</div>'
+    : ''
+  const items = filtered
     .slice(0, limit)
     .map(({ match: m, player: p }) => {
       const tdm = m.mode === 'tdm'
@@ -583,13 +607,16 @@ function history(rows) {
       )
     })
     .join('')
-  const more = rows.length > limit ? '<button id="more">加载更多对局</button>' : ''
+  const more = filtered.length > limit ? '<button id="more">加载更多对局</button>' : ''
+  const summary =
+    matchFilter !== 'all' ? '筛选 ' + filtered.length + ' / ' + rows.length + ' 场' : '共 ' + rows.length + ' 场'
   return (
     '<section class="card history"><div class="heading">' +
     title('list', tab === 'compare' && data.members[opponent] ? '共同对局' : '对局记录') +
-    '<small>共 ' +
-    rows.length +
-    ' 场</small></div>' +
+    '<small>' +
+    summary +
+    '</small></div>' +
+    chips +
     (items || empty) +
     more +
     '</section>'
@@ -1059,7 +1086,7 @@ document.addEventListener('click', (e) => {
   const menu = document.querySelector('.radar-select[open]')
   if (menu && !menu.contains(e.target)) menu.open = false
   if (!$('dates').contains(e.target)) $('dates').open = false
-  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-car-sort],[data-board],[data-match],[data-remove],[data-steam],button')
+  const item = e.target.closest('[data-member],[data-type],[data-sort],[data-car-sort],[data-board],[data-match-filter],[data-match],[data-remove],[data-steam],button')
   if (!item) return
   const target = item.closest('[data-member]') || item
   const d = target.dataset
@@ -1089,6 +1116,9 @@ document.addEventListener('click', (e) => {
     limit = 10
   } else if (d.type !== undefined) {
     filter = d.type
+    limit = 10
+  } else if (d.matchFilter !== undefined) {
+    matchFilter = d.matchFilter
     limit = 10
   } else if (d.board) {
     boardMode = d.board

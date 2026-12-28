@@ -7,6 +7,7 @@ import {
   dpm,
   filterEvents,
   filterMatches,
+  filterPlayerRows,
   formatMeta,
   latestChicken,
   pickRandomMap,
@@ -778,4 +779,23 @@ test('weaponIcon resolves official PUBG killfeed silhouettes across weapons, thr
   assert.equal(weaponIcon('轰炸区'), '/icons/kf-redzone.webp')
   assert.equal(weaponIcon('BP_PickupTruck_A_01_C'), '/icons/kf-vehicle.webp')
   assert.equal(weaponIcon('UnknownMysteryWeapon'), '')
+})
+
+test('filterPlayerRows filters BR placement, kills, damage, and early deaths accurately', () => {
+  const rows = [
+    { match: { mode: 'squad' }, player: { rank: 1, kills: 6, damage: 720, time: 1600 } },
+    { match: { mode: 'duo' }, player: { rank: 3, kills: 2, damage: 260, time: 1200 } },
+    { match: { mode: 'squad' }, player: { rank: 9, kills: 0, damage: 80, time: 900 } },
+    { match: { mode: 'squad' }, player: { rank: 24, kills: 0, damage: 40, time: 95 } },
+    { match: { mode: 'tdm' }, player: { rank: 1, kills: 20, damage: 2500, time: 480 } },
+    { match: { mode: 'tdm' }, player: { rank: 2, kills: 4, damage: 499, time: 480 } },
+  ]
+  assert.equal(filterPlayerRows(rows, 'all').length, 6)
+  assert.equal(filterPlayerRows(rows, 'win').length, 2)
+  assert.equal(filterPlayerRows(rows, 'top3').length, 2)
+  assert.equal(filterPlayerRows(rows, 'top10').length, 3)
+  assert.equal(filterPlayerRows(rows, 'k5').length, 2)
+  assert.equal(filterPlayerRows(rows, 'd500').length, 2)
+  assert.equal(filterPlayerRows(rows, 'k0').length, 2)
+  assert.equal(filterPlayerRows(rows, 'early').length, 1)
 })
