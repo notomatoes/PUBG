@@ -2965,7 +2965,7 @@ body.is-tactical footer {
   margin: 0;
   gap: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: 320px minmax(0, 1fr);
 }
 .atlas-stage {
   position: relative;
@@ -3023,7 +3023,7 @@ body.is-tactical footer {
   gap: 12px;
   padding: 14px;
   background: #14161b;
-  border-left: 1px solid #2b2f3a;
+  border-right: 1px solid #2b2f3a;
   overflow-y: auto;
   min-height: 0;
 }
@@ -3189,9 +3189,10 @@ body.is-tactical footer {
     width: 100%;
   }
   .atlas-panel {
+    order: 1;
     flex: 0 0 auto;
     max-height: 40%;
-    border-left: 0;
+    border-right: 0;
     border-top: 1px solid #2b2f3a;
     padding: 10px 12px;
     gap: 8px;

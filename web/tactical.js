@@ -81,16 +81,6 @@ export function tactical(root) {
   let measuring = true
   root.innerHTML = `<section class="tactical">
     <div class="atlas">
-      <div class="atlas-stage">
-        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
-        <div class="atlas-dock">
-          <div class="range-controls">
-            <button id="measure" aria-pressed="true">迫击炮测距</button>
-            <button id="clear-range" hidden>清除</button>
-          </div>
-          ${zoomTools}
-        </div>
-      </div>
       <aside class="atlas-panel">
         <div class="panel-block">
           <select id="tactical-map" aria-label="战术地图">${maps
@@ -114,6 +104,16 @@ export function tactical(root) {
         </div>
         <small class="atlas-credit">${keys.length ? '滚轮缩放 · 拖拽移动 · 点位快照 2026.12' : '滚轮缩放 · 拖拽移动 · 暂无点位'}</small>
       </aside>
+      <div class="atlas-stage">
+        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>')}
+        <div class="atlas-dock">
+          <div class="range-controls">
+            <button id="measure" aria-pressed="true">迫击炮测距</button>
+            <button id="clear-range" hidden>清除</button>
+          </div>
+          ${zoomTools}
+        </div>
+      </div>
     </div></section>`
   const find = (selector) => root.querySelector(selector)
   const panel = find('.site-info')
