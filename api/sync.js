@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
+import { mergeVehicles } from '../lib/replay.js'
 import { ApiError, lookup, metaPending, sync } from '../lib/pubg.js'
 import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
 import { load, save, replay, routes, readProfiles, fillDeaths, saveTimelines } from '../lib/store.js'
@@ -74,7 +75,7 @@ export default async function handler(req, res) {
         roster.forEach((player, i) => {
           if (player.member == null) return
           const vehicles = profiles[match.players[i].id]?.vehicles
-          if (vehicles && Object.keys(vehicles).length) row[player.member] = vehicles
+          if (vehicles && Object.keys(vehicles).length) row[player.member] = mergeVehicles(vehicles)
         })
         if (Object.keys(row).length) games[match.id] = row
       }
@@ -92,7 +93,9 @@ export default async function handler(req, res) {
         const roster = matchRoster(match, state.members)
         const [mine, other] = members.map((member) => {
           const i = roster.findIndex((p) => p.member === member)
-          return i < 0 ? null : profiles[match.players[i].id]
+          if (i < 0) return null
+          const prof = profiles[match.players[i].id]
+          return prof ? { ...prof, vehicles: mergeVehicles(prof.vehicles) } : null
         })
         if (mine || other) {
           games[match.id] = {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeReplay, countDeaths, vehicleName } from '../lib/replay.js'
+import { analyzeReplay, countDeaths, formatVehicleName, mergeVehicles, vehicleName } from '../lib/replay.js'
 import { saveTimelines } from '../lib/store.js'
 import { combatStats, mapInfo } from '../web/stats.js'
 import { dwellSamples, seatStats, vehicleStats, weaponStats } from '../web/profile.js'
@@ -159,4 +159,16 @@ test('vehicle extraction separates driver vs passenger distance, top speed, and 
     { meters: 0, trips: 0 },
     { meters: 0, trips: 0 },
   ])
+  assert.equal(formatVehicleName('Classic_02'), '经典轿车')
+  assert.equal(formatVehicleName('M_Rony_A_01'), '罗尼皮卡')
+  assert.equal(formatVehicleName('M_Rony_A_02'), '罗尼皮卡')
+  assert.equal(formatVehicleName('Cayenne_EP'), '保时捷卡宴')
+  assert.equal(formatVehicleName('Chiron'), '布加迪 Chiron')
+  assert.deepEqual(
+    mergeVehicles({
+      M_Rony_A_01: { drive: 300, ride: 0, drives: 1, trips: 1, maxSpeed: 80 },
+      M_Rony_A_02: { drive: 400, ride: 100, drives: 1, trips: 2, maxSpeed: 88 },
+    }),
+    { 罗尼皮卡: { drive: 700, ride: 100, drives: 2, trips: 3, maxSpeed: 88 } },
+  )
 })
