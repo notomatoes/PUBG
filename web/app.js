@@ -575,7 +575,8 @@ function chickenBanner(now) {
   if (!win) return ''
   const { match: m, winners, totalKills, totalDamage, elapsedLabel } = win
   const info = resolveMap(m.map)
-  const bg = info.image ? ' style="--chicken-map:url(' + escape(info.image) + ')"' : ''
+  const squadClass =
+    winners.length >= 4 ? ' is-pair-grid' : winners.length === 3 ? ' is-triple-grid' : ''
   const squad = winners
     .map(
       (p) =>
@@ -591,14 +592,12 @@ function chickenBanner(now) {
     )
     .join('')
   return (
-    '<button type="button" class="card chicken-banner' +
-    (info.image ? ' has-map' : '') +
-    '" data-match="' +
+    '<button type="button" class="card chicken-banner" data-match="' +
     escape(m.id) +
-    '"' +
-    bg +
-    '>' +
+    '">' +
     '<div class="chicken-main">' +
+    (info.image ? '<img class="chicken-map-thumb" src="' + escape(info.image) + '" alt="" loading="lazy">' : '') +
+    '<div class="chicken-meta">' +
     '<div class="chicken-eyebrow">' +
     icon('trophy') +
     '<span>最新吃鸡</span><em>' +
@@ -611,8 +610,10 @@ function chickenBanner(now) {
     ' · ' +
     timestamp(m.date) +
     '</span></div>' +
-    '</div>' +
-    '<div class="chicken-squad">' +
+    '</div></div>' +
+    '<div class="chicken-squad' +
+    squadClass +
+    '">' +
     squad +
     '</div>' +
     '<div class="chicken-totals">' +
