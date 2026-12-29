@@ -318,12 +318,13 @@ function renderOverview(el, state, ctx) {
     : '<p class="empty">暂无枪械档案数据</p>'
 
   const mapCard = topMap
-    ? `<button type="button" class="pf-map-hero${topMap.image ? ' has-img' : ''}" data-open-map="${escape(topMap.map)}"${
-        topMap.image ? ` style="--pf-map:url(${escape(topMap.image)})"` : ''
-      }>
-        <div>
-          <strong>${escape(topMap.name)}</strong>
-          <small>${topMap.count} 局 · 占 ${fmtPct(topMap.share, 0)}${topMap.size ? ' · ' + escape(topMap.size) : ''}</small>
+    ? `<button type="button" class="pf-map-hero" data-open-map="${escape(topMap.map)}">
+        <div class="pf-map-hero-left">
+          ${topMap.image ? `<img class="pf-map-thumb" src="${escape(topMap.image)}" alt="">` : ''}
+          <div>
+            <strong>${escape(topMap.name)}</strong>
+            <small>${topMap.count} 局 · 占 ${fmtPct(topMap.share, 0)}${topMap.size ? ' · ' + escape(topMap.size) : ''}</small>
+          </div>
         </div>
         <div class="pf-map-hero-nums">
           <span><b>${fmtPct(topMap.winRate, 0)}</b><small>胜率</small></span>
@@ -617,22 +618,21 @@ function renderMaps(el, state, ui, ctx) {
 
   const chips = maps
     .map(
-      (m) => `<button type="button" class="pf-map-chip${m.image ? ' has-img' : ''}" data-map-pick="${escape(m.map)}" aria-pressed="${m.map === activeKey}"${
-        m.image ? ` style="--chip-map:url(${escape(m.image)})"` : ''
-      }>
-        <b>${escape(m.name)}</b>
-        <small>${m.count} 局 · 胜 ${fmtPct(m.winRate, 0)}</small>
+      (m) => `<button type="button" class="pf-map-chip" data-map-pick="${escape(m.map)}" aria-pressed="${m.map === activeKey}">
+        ${m.image ? `<img src="${escape(m.image)}" alt="">` : ''}
+        <span><b>${escape(m.name)}</b><small>${m.count} 局 · 胜 ${fmtPct(m.winRate, 0)}</small></span>
       </button>`,
     )
     .join('')
 
-  const mapStatsHtml = `<section class="card pf-map-detail${current.image ? ' has-img' : ''}"${
-    current.image ? ` style="--pf-map:url(${escape(current.image)})"` : ''
-  }>
+  const mapStatsHtml = `<section class="card pf-map-detail">
     <div class="pf-map-detail-head">
-      <div>
-        <h2>${escape(current.name)}</h2>
-        <p>${escape(current.en.toUpperCase())}${current.size ? ' · ' + escape(current.size) : ''} · 共 ${current.count} 局（占 ${fmtPct(current.share, 0)}）</p>
+      <div class="pf-map-hero-left">
+        ${current.image ? `<img class="pf-map-thumb is-lg" src="${escape(current.image)}" alt="">` : ''}
+        <div>
+          <h2>${escape(current.name)}</h2>
+          <p>${escape(current.en.toUpperCase())}${current.size ? ' · ' + escape(current.size) : ''} · 共 ${current.count} 局（占 ${fmtPct(current.share, 0)}）</p>
+        </div>
       </div>
       <div class="pf-map-badges">
         <span>均名 <b>#${current.avgRank.toFixed(1)}</b></span>
