@@ -21,6 +21,7 @@ import { showProfile } from './profile.js'
 import { tactical } from './tactical.js'
 import { combatView } from './combat.js'
 import { showRoutes } from './routes.js'
+import { vehicleIconSvg } from './weapons.js'
 
 const $ = (id) => document.getElementById(id)
 const paths = {
@@ -945,7 +946,7 @@ async function detail(id) {
     .sort((a, b) => b[1].drive + b[1].ride - (a[1].drive + a[1].ride))
   if (!cars.length) return
   el.innerHTML =
-    '<span class="veh-strip-title"><img class="kf-icon kf-veh" src="/icons/kf-vehicle.webp" alt="">本局载具</span>' +
+    '<span class="veh-strip-title">' + vehicleIconSvg('', 'veh-ico') + '本局载具</span>' +
     cars
       .slice(0, 4)
       .map(([name, v]) => {

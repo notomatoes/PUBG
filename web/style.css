@@ -3522,12 +3522,23 @@ body.is-tactical footer {
 }
 .pf-veh-hero-icon {
   width: 48px;
-  height: 42px;
-  object-fit: contain;
-  padding: 6px;
+  height: 44px;
+  display: grid;
+  place-items: center;
   background: #14161b;
   border: 0;
   border-radius: 4px;
+  color: #74c9ff;
+  flex: none;
+}
+.pf-veh-hero-ico {
+  width: 28px;
+  height: 28px;
+}
+.veh-ico {
+  width: 18px;
+  height: 18px;
+  color: #74c9ff;
   flex: none;
 }
 .pf-pref-hero-info {

@@ -23,7 +23,7 @@ import { formatETag, getObject, putObject, PreconditionFailedError, signRequest 
 import { parseMatch, metaPending, sync, syncMeta } from '../lib/pubg.js'
 import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
-import { weaponIcon } from '../web/weapons.js'
+import { vehicleIconKind, vehicleIconSvg, weaponIcon } from '../web/weapons.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -779,6 +779,12 @@ test('weaponIcon resolves official PUBG killfeed silhouettes across weapons, thr
   assert.equal(weaponIcon('轰炸区'), '/icons/kf-redzone.webp')
   assert.equal(weaponIcon('BP_PickupTruck_A_01_C'), '/icons/kf-vehicle.webp')
   assert.equal(weaponIcon('UnknownMysteryWeapon'), '')
+  assert.equal(vehicleIconKind('达西亚轿车'), 'car')
+  assert.equal(vehicleIconKind('摩托车'), 'moto')
+  assert.equal(vehicleIconKind('冲锋艇'), 'boat')
+  assert.equal(vehicleIconKind('滑翔机'), 'glider')
+  assert.equal(vehicleIconKind('自行车'), 'bike')
+  assert.match(vehicleIconSvg('Pony 双门'), /data-veh-kind="car"/)
 })
 
 test('filterPlayerRows filters BR placement, kills, damage, and early deaths accurately', () => {

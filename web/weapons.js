@@ -203,3 +203,33 @@ export function weaponBadgeHtml(name, { head = false, escape, showName = true } 
     '</span>'
   )
 }
+
+const VEHICLE_SVG = {
+  car: '<path d="M5 11l2-5h10l2 5M3 16v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="17" r="2.2" fill="#14161b" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17" r="2.2" fill="#14161b" stroke="currentColor" stroke-width="1.8"/>',
+  moto: '<circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 17l3.5-5H14l4 5M12 12l2-4h3M9 11h2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  boat: '<path d="M4 15l2-5h12l2 5-3 2H7l-3-2zM9 10V7h4l2 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 19c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  glider: '<path d="M12 3l1.8 6.5L21 12.5v2l-7.2-1.4V17l2.2 1.8V20l-4-1-4 1v-1.2L10.2 17v-3.9L3 14.5v-2l7.2-3z" fill="currentColor"/>',
+  bike: '<circle cx="6" cy="16.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="16.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 16.5l4-7h5l3 7M10 9.5l2 7h6M9 7.5h3M14.5 7.5h2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+}
+
+export function vehicleIconKind(name) {
+  const s = String(name || '')
+  if (/滑翔机|glider/i.test(s)) return 'glider'
+  if (/自行车|bicycle/i.test(s)) return 'bike'
+  if (/艇|船|boat|aquarail/i.test(s)) return 'boat'
+  if (/摩托|小绵羊|三轮|杜卡迪|哈雷|moto|bike|scooter|tuktuk/i.test(s)) return 'moto'
+  return 'car'
+}
+
+export function vehicleIconSvg(name, className = 'veh-ico') {
+  const kind = vehicleIconKind(name)
+  return (
+    '<svg aria-hidden="true" class="' +
+    className +
+    '" viewBox="0 0 24 24" data-veh-kind="' +
+    kind +
+    '">' +
+    VEHICLE_SVG[kind] +
+    '</svg>'
+  )
+}
