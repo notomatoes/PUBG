@@ -1,6 +1,6 @@
 import { battleMap } from './stats.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
-import { vehicleIconSvg, weaponIcon } from './weapons.js'
+import { vehicleIcon, weaponIcon } from './weapons.js'
 import {
   activeHours,
   detailedWeaponStats,
@@ -347,7 +347,7 @@ function renderOverview(el, state, ctx) {
 
   const vehCard = vehSummary.list.length
     ? `<div class="pf-pref-hero is-veh">
-        <span class="pf-veh-hero-icon">${vehicleIconSvg(topCar.name, 'pf-veh-hero-ico')}</span>
+        <div class="pf-veh-hero-icon"><img src="${vehicleIcon(topCar.name)}" alt=""></div>
         <div class="pf-pref-hero-info">
           <div class="pf-pref-name"><strong>${escape(topCar.name)}</strong><span class="pf-cat is-blue">常开</span></div>
           <div class="pf-pref-nums">
@@ -670,7 +670,7 @@ function renderMaps(el, state, ui, ctx) {
               topCars.length
                 ? `<div class="pf-map-extra-group"><small>此图常用载具</small><div>${topCars
                     .map(
-                      (v) => `<span class="pf-pill">${vehicleIconSvg(v.name, 'veh-ico')}<b>${escape(v.name)}</b><em>驾 ${fmtKm(v.drive)}</em></span>`,
+                      (v) => `<span class="pf-pill"><img class="kf-icon kf-veh" src="${vehicleIcon(v.name)}" alt="" loading="lazy"><b>${escape(v.name)}</b><em>驾 ${fmtKm(v.drive)}</em></span>`,
                     )
                     .join('')}</div></div>`
                 : ''
@@ -854,7 +854,7 @@ function renderVehicles(el, state, ui, ctx) {
                   const total = v.drive + v.ride
                   const driveShare = total ? (v.drive * 100) / total : 0
                   return `<tr>
-                    <td class="pf-gun-cell"><span class="pf-gun-title">${vehicleIconSvg(v.name, 'veh-ico')}<b>${escape(v.name)}</b></span></td>
+                    <td class="pf-gun-cell"><span class="pf-gun-title"><img class="kf-icon kf-veh" src="${vehicleIcon(v.name)}" alt="" loading="lazy"><b>${escape(v.name)}</b></span></td>
                     <td class="${sortBy === 'drive' ? 'accent' : ''}">${fmtKm(v.drive)}</td>
                     <td class="${sortBy === 'ride' ? 'accent' : ''}">${fmtKm(v.ride)}</td>
                     <td><div class="pf-inline-bar"><span>${fmtPct(driveShare, 0)}</span><i style="--w:${driveShare}%"></i></div></td>

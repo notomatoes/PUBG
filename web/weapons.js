@@ -204,32 +204,36 @@ export function weaponBadgeHtml(name, { head = false, escape, showName = true } 
   )
 }
 
-const VEHICLE_SVG = {
-  car: '<path d="M5 11l2-5h10l2 5M3 16v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="17" r="2.2" fill="#14161b" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="17" r="2.2" fill="#14161b" stroke="currentColor" stroke-width="1.8"/>',
-  moto: '<circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 17l3.5-5H14l4 5M12 12l2-4h3M9 11h2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-  boat: '<path d="M4 15l2-5h12l2 5-3 2H7l-3-2zM9 10V7h4l2 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 19c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-  glider: '<path d="M12 3l1.8 6.5L21 12.5v2l-7.2-1.4V17l2.2 1.8V20l-4-1-4 1v-1.2L10.2 17v-3.9L3 14.5v-2l7.2-3z" fill="currentColor"/>',
-  bike: '<circle cx="6" cy="16.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="16.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 16.5l4-7h5l3 7M10 9.5l2 7h6M9 7.5h3M14.5 7.5h2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-}
+const VEHICLE_ICON_PATTERNS = [
+  [/滑翔机|glider/i, 'veh-glider'],
+  [/气垫船|airboat/i, 'veh-airboat'],
+  [/摩托艇|aquarail/i, 'veh-aquarail'],
+  [/冲锋艇|橡皮艇|boat/i, 'veh-boat'],
+  [/沙滩车|atv/i, 'veh-atv'],
+  [/雪地越野|snowbike/i, 'veh-snowbike'],
+  [/雪地摩托|snowmobile/i, 'veh-snowmobile'],
+  [/三轮摩托|sidecar/i, 'veh-sidecar'],
+  [/越野摩托|特战摩托|dirtbike/i, 'veh-dirtbike'],
+  [/小绵羊|scooter/i, 'veh-scooter'],
+  [/三轮车|tuktuk/i, 'veh-tuktuk'],
+  [/杜卡迪|哈雷|摩托|motorbike/i, 'veh-motorbike'],
+  [/自行车|bicycle/i, 'veh-snowbike'],
+  [/装甲车|brdm/i, 'veh-brdm'],
+  [/罗尼皮卡|rony/i, 'veh-rony'],
+  [/porter|货车/i, 'veh-porter'],
+  [/皮卡|pickup/i, 'veh-pickup'],
+  [/蹦蹦|buggy/i, 'veh-buggy'],
+  [/pony/i, 'veh-pony'],
+  [/肌肉跑车|mirado|宾利/i, 'veh-mirado'],
+  [/双门跑车|coupe|迈凯伦|保时捷|兰博基尼|阿斯顿马丁跑车|911|panamera|chiron|countach|vantage/i, 'veh-couperb'],
+  [/达西亚|dacia|经典轿车/i, 'veh-dacia'],
+  [/尼瓦|niva/i, 'veh-niva'],
+  [/面包车|电动巴士|餐车|van|picobus/i, 'veh-van'],
+  [/uaz|吉普|blanc|警车|卡宴|urus|dbx/i, 'veh-uaz'],
+]
 
-export function vehicleIconKind(name) {
+export function vehicleIcon(name) {
   const s = String(name || '')
-  if (/滑翔机|glider/i.test(s)) return 'glider'
-  if (/自行车|bicycle/i.test(s)) return 'bike'
-  if (/艇|船|boat|aquarail/i.test(s)) return 'boat'
-  if (/摩托|小绵羊|三轮|杜卡迪|哈雷|moto|bike|scooter|tuktuk/i.test(s)) return 'moto'
-  return 'car'
-}
-
-export function vehicleIconSvg(name, className = 'veh-ico') {
-  const kind = vehicleIconKind(name)
-  return (
-    '<svg aria-hidden="true" class="' +
-    className +
-    '" viewBox="0 0 24 24" data-veh-kind="' +
-    kind +
-    '">' +
-    VEHICLE_SVG[kind] +
-    '</svg>'
-  )
+  const matched = VEHICLE_ICON_PATTERNS.find(([pattern]) => pattern.test(s))
+  return '/icons/' + (matched ? matched[1] : 'veh-dacia') + '.webp'
 }
