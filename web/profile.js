@@ -1,6 +1,7 @@
 import { battleMap } from './stats.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
 import { weaponIcon } from './weapons.js'
+import { accuracy } from './shooting.js'
 
 export function weaponStats(games) {
   const totals = new Map()
@@ -10,6 +11,10 @@ export function weaponStats(games) {
       row.games++
       row.kills += gun.kills
       row.damage += gun.damage
+      if (gun.shots > 0 && Number.isInteger(gun.hits)) {
+        row.shots = (row.shots ?? 0) + gun.shots
+        row.hits = (row.hits ?? 0) + gun.hits
+      }
       totals.set(name, row)
     }
   }
@@ -148,10 +153,15 @@ function arsenalCard(root, rows, names, escape) {
   let expanded = false
 
   function renderGuns(body) {
-    const games = [rows.map((r) => r.mine?.guns).filter(Boolean), rows.map((r) => r.other?.guns).filter(Boolean)]
+    const shooting = gunMetric === 'accuracy'
+    const games = ['mine', 'other'].map((side) => rows
+      .map((row) => row[side])
+      .filter((profile) => profile?.guns && (!shooting || profile.hasShooting))
+      .map((profile) => profile.guns))
     const stats = games.map(weaponStats)
     const guns = [...new Set(stats.flatMap((s) => [...s.keys()]))]
-    if (!guns.length) {
+      .filter((name) => !shooting || stats.some((s) => s.get(name)?.shots))
+    if (!guns.length && !shooting) {
       body.innerHTML = '<p class="empty">暂无枪械记录</p>'
       return
     }
@@ -159,19 +169,23 @@ function arsenalCard(root, rows, names, escape) {
       ['games', '使用率'],
       ['kills', '击杀'],
       ['damage', '伤害'],
+      ['accuracy', '命中率'],
     ]
     const value = (name, i) => {
-      const total = stats[i].get(name)?.[gunMetric] ?? 0
+      const gun = stats[i].get(name)
+      if (shooting) return accuracy(gun) ?? 0
+      const total = gun?.[gunMetric] ?? 0
       return gunMetric === 'games' ? (total * 100) / (games[i].length || 1) : total
     }
     guns.sort((a, b) => value(b, 0) - value(a, 0) || value(b, 1) - value(a, 1))
     const max =
-      gunMetric === 'games' ? 100 : Math.max(1, ...guns.flatMap((name) => [value(name, 0), value(name, 1)]))
+      gunMetric === 'games' || shooting ? 100 : Math.max(1, ...guns.flatMap((name) => [value(name, 0), value(name, 1)]))
     body.innerHTML = `
       <div class="sub-metrics"><div class="tags">${metricButtons
         .map(([k, label]) => `<button data-stat="${k}" aria-pressed="${k === gunMetric}">${label}</button>`)
         .join('')}</div></div>
       <div class="gun-legend">${names.map((name, i) => `<span>${escape(name)} · ${games[i].length} 局</span>`).join('')}</div>
+      ${shooting ? '<p class="gun-note">命中发数 / 开火发数 · 仅统计有逐发记录的对局，含补枪</p>' : ''}
       <div class="gun-list">${guns
         .slice(0, expanded ? guns.length : 6)
         .map((name) => {
@@ -180,14 +194,16 @@ function arsenalCard(root, rows, names, escape) {
           const bars = names
             .map((_, i) => {
               const n = value(name, i)
-              const text =
-                gunMetric === 'games' ? `${stats[i].get(name)?.games ?? 0} 局 · ${n.toFixed(1)}%` : Math.round(n)
+              const gun = stats[i].get(name)
+              let text = Math.round(n)
+              if (gunMetric === 'games') text = `${gun?.games ?? 0} 局 · ${n.toFixed(1)}%`
+              if (shooting) text = gun?.shots ? `${gun.hits} / ${gun.shots} · ${n.toFixed(1)}%` : '—'
               return `<div><i style="--width:${(100 * n) / max}%"></i><span>${games[i].length ? text : '—'}</span></div>`
             })
             .join('')
           return `<div class="gun"><b class="gun-label">${gunImg}<span>${escape(name)}</span></b><div>${bars}</div></div>`
         })
-        .join('')}</div>
+        .join('') || '<p class="empty">暂无逐发射击记录</p>'}</div>
       <button class="more-guns" data-expand ${guns.length <= 6 ? 'hidden' : ''}>${
         expanded ? '收起' : '全部枪械 · ' + guns.length
       }</button>`

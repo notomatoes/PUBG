@@ -2456,6 +2456,7 @@ footer.wrap {
 .gun-legend span:first-child, .detail-bar button, .more-guns { color: var(--gold); }
 .gun-legend span + span { color: var(--blue); }
 .gun-list { padding: 0 16px; }
+.gun-note { margin: 0 12px 4px; font-size: 12px; color: var(--muted); text-align: center; }
 .gun {
   display: grid;
   grid-template-columns: minmax(156px, 184px) minmax(0, 1fr);
@@ -2657,6 +2658,59 @@ footer.wrap {
   border-top: 1px solid var(--stroke);
 }
 #log .fight-filters { padding: 4px 14px 8px; border-bottom: 1px solid var(--stroke); }
+.shooting {
+  container-type: inline-size;
+  padding: 10px 0;
+  border-block: 1px solid var(--stroke);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shooting h3 { font-size: 13px; color: #fff; margin: 0 0 4px; }
+.shot-summary {
+  display: flex;
+  gap: 4px 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 4px;
+  color: #e3e7ec;
+}
+summary.shot-summary { cursor: pointer; }
+summary.shot-summary:hover { background: #262932; }
+summary.shot-summary::-webkit-details-marker { display: none; }
+.shot-summary b { flex: 1; overflow-wrap: anywhere; min-width: min(100%, 108px); font-size: 13px; }
+.shot-summary span { margin-left: auto; }
+.shot-summary strong, .fight-expanded strong { color: var(--gold); }
+summary.shot-summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+details[open] > .shot-summary::before { transform: rotate(45deg); }
+.shooting :is(th, td) {
+  text-align: right;
+  padding: 0 5px;
+  height: 31px;
+  font: inherit;
+}
+.shooting th:first-child { text-align: left; width: auto; }
+.shooting tbody th { background: none; border-top: 1px solid #ffffff10; }
+.shooting tbody { color: #e3e7ec; }
+.shooting .kf-icon { height: 14px; max-width: 42px; }
+.shooting p { margin: 6px 0 0; }
+@container (max-width: 390px) {
+  .shooting :is(th, td) { padding-inline: 3px; }
+  .shooting .weapon-badge { padding-inline: 0; background: none; border: 0; }
+  .shooting .kf-icon { display: none; }
+}
+@container (max-width: 305px) {
+  .shooting :is(th, td) { padding-inline: 2px; }
+  .shooting .weapon-badge em { white-space: normal; text-align: left; }
+  .shot-summary span { flex-basis: 100%; padding-left: 18px; }
+}
 
 /* Killfeed official PUBG icons */
 .kf-icon {
@@ -2906,6 +2960,30 @@ footer.wrap {
 }
 .fight[aria-pressed=true], .fight:hover { background: #262932; }
 .fight-expanded { padding: 10px 16px; background: #101216; color: #e3e7ec; font-size: 13px; }
+.duel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.duel-title b { color: var(--gold); }
+.duel-title span, .duel-stats small, .duel-note, .duel-stats p, .fight-expanded > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.duel-stats p, .duel-note { margin: 6px 0; }
+.duel-stats table { margin-top: 6px; font-variant-numeric: tabular-nums; }
+.duel-stats :is(th, td) { padding: 4px; height: auto; font: inherit; text-align: right; }
+.duel-stats th:first-child { width: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.duel-stats tbody th { font-weight: 600; border-top: 1px solid var(--stroke); background: none; }
+.duel-stats small { display: block; font-weight: 400; }
+.duel-stats td:nth-child(4) { color: var(--gold); }
+@media (max-width: 480px) {
+  .fight-expanded { padding: 10px 8px; font-size: 12px; }
+  .duel-stats :is(th, td) { padding: 5px 2px; }
+  .duel-stats th:first-child { min-width: 72px; }
+}
 .map-caption {
   flex-wrap: wrap;
   padding: 9px;

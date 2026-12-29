@@ -3,7 +3,9 @@ import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
 import { mergeVehicles } from '../lib/replay.js'
 import { ApiError, lookup, metaPending, sync } from '../lib/pubg.js'
 import { fetchSteamStatuses, memberPresence, normalizeSteamId } from '../lib/steam.js'
-import { load, save, replay, routes, readProfiles, fillDeaths, saveTimelines } from '../lib/store.js'
+import {
+  load, save, replay, routes, readProfiles, matchDetails, needsShooting, fillDeaths, saveTimelines,
+} from '../lib/store.js'
 import { routeMap } from '../web/stats.js'
 
 const AUTO_SYNC_INTERVAL = 10 * 60 * 1000
@@ -100,7 +102,12 @@ export default async function handler(req, res) {
         if (mine || other) {
           games[match.id] = {
             mine,
-            other: other ? { guns: other.guns, vehicles: other.vehicles, seats: other.seats } : undefined,
+            other: other ? {
+              guns: other.guns,
+              hasShooting: other.hasShooting,
+              vehicles: other.vehicles,
+              seats: other.seats,
+            } : undefined,
           }
         }
       }
@@ -110,6 +117,20 @@ export default async function handler(req, res) {
       const match = state.matches.find((m) => m.id === id)
       if (!match) throw new ApiError(404, '没有找到这场对局')
       const roster = matchRoster(match, state.members)
+      if (params.get('detail') === 'shooting') {
+        const { timeline, profiles } = await matchDetails(match)
+        const players = {}
+        roster.forEach((player, i) => {
+          if (player.member == null) return
+          const profile = profiles?.[match.players[i].id]
+          if (!profile) return
+          players[player.member] = {
+            guns: profile.hasShooting ? profile.guns : null,
+            vehicles: mergeVehicles(profile.vehicles),
+          }
+        })
+        return res.json({ players, events: memberEvents(timeline, roster) })
+      }
       if (team !== null) {
         const teammates = roster.filter((player) => String(player.team) === team)
         if (!routeMap(match) || !teammates.some((p) => p.member != null)) {
@@ -202,16 +223,12 @@ export default async function handler(req, res) {
           state.updated = Date.now()
         } else if (action === 'backfill') {
           const index = await readProfiles()
-          const cutoff = Date.now() - 14 * 86400000
           const limit = Math.min(40, Math.max(1, Number(req.body?.limit) || 20))
-          const missing = state.matches.filter((m) => {
-            if (Date.parse(m.date) < cutoff || !routeMap(m)) return false
-            const prof = index[m.id]
-            return !prof || Object.values(prof).some((p) => !p?.seats)
-          })
+          const missing = state.matches.filter((m) => needsShooting(m, index[m.id]))
           const targets = missing.slice(0, limit)
-          if (targets.length) await saveTimelines(targets, deadline)
-          return res.json({ processed: targets.length, remaining: Math.max(0, missing.length - targets.length) })
+          const pending = targets.length ? await saveTimelines(targets, deadline) : []
+          const processed = targets.length - pending.length
+          return res.json({ processed, remaining: missing.length - processed })
         } else throw new ApiError(400, '未知操作')
       }
       if (action === 'remove' || action === 'steam' || action === 'promote') {

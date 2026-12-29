@@ -1014,35 +1014,36 @@ async function detail(id) {
     log.before(container)
     const players = [p, ...m.players.filter((other) => other !== p && other.team === p.team)]
     showRoutes(container, map, players, () => request(null, null, query + '&team=' + encodeURIComponent(p.team)), events)
-    request(null, '', '?profile=' + encodeURIComponent(p.name))
-      .then((res) => {
-        const el = $('match-vehicles')
-        if (!el?.isConnected) return
-        const cars = Object.entries(res.games?.[id]?.mine?.vehicles || {})
-          .sort((a, b) => b[1].drive + b[1].ride - (a[1].drive + a[1].ride))
-        if (!cars.length) return
-        el.innerHTML =
-          '<span class="veh-strip-title"><img class="kf-icon kf-veh" src="/icons/kf-vehicle.webp" alt="">本局载具</span>' +
-          cars
-            .slice(0, 4)
-            .map(([name, v]) => {
-              const stats = []
-              if (v.drive) stats.push('<em class="v-drive">驾 ' + fmtKm(v.drive) + '</em>')
-              if (v.ride) stats.push('<em class="v-ride">乘 ' + fmtKm(v.ride) + '</em>')
-              if (v.maxSpeed) stats.push('<em class="v-speed">' + v.maxSpeed + ' km/h</em>')
-              return `<div class="veh-chip"><b>${escape(name)}</b><span>${stats.join('')}</span></div>`
-            })
-            .join('')
-        el.hidden = false
-      })
-      .catch(() => {})
   }
+  let result
   try {
-    const timeline = await request(null, null, query + '&detail=1')
-    if (log.isConnected) events.mount(timeline)
+    result = await request(null, '', query + '&detail=shooting')
   } catch {
     log.textContent = '该场的详细事件暂时无法读取。'
+    return
   }
+  if (!log.isConnected) return
+  // Older preview backends return a plain event array.
+  const players = result.players || {}
+  events.mount(result.events ?? result, players)
+  if (!map) return
+  const el = $('match-vehicles')
+  const cars = Object.entries(players?.[p.member]?.vehicles || {})
+    .sort((a, b) => b[1].drive + b[1].ride - (a[1].drive + a[1].ride))
+  if (!cars.length) return
+  el.innerHTML =
+    '<span class="veh-strip-title"><img class="kf-icon kf-veh" src="/icons/kf-vehicle.webp" alt="">本局载具</span>' +
+    cars
+      .slice(0, 4)
+      .map(([name, v]) => {
+        const stats = []
+        if (v.drive) stats.push('<em class="v-drive">驾 ' + fmtKm(v.drive) + '</em>')
+        if (v.ride) stats.push('<em class="v-ride">乘 ' + fmtKm(v.ride) + '</em>')
+        if (v.maxSpeed) stats.push('<em class="v-speed">' + v.maxSpeed + ' km/h</em>')
+        return `<div class="veh-chip"><b>${escape(name)}</b><span>${stats.join('')}</span></div>`
+      })
+      .join('')
+  el.hidden = false
 }
 
 async function refresh(mode = 'load') {

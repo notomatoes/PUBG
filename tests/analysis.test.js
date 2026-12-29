@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { analyzeReplay, countDeaths, formatVehicleName, mergeVehicles, vehicleName } from '../lib/replay.js'
-import { saveTimelines } from '../lib/store.js'
+import { needsShooting, saveTimelines } from '../lib/store.js'
+import { accuracy, duelEvents, shotTotals } from '../web/shooting.js'
 import { combatStats, mapInfo } from '../web/stats.js'
 import { dwellSamples, seatStats, vehicleStats, weaponStats } from '../web/profile.js'
 import { locations } from '../web/locations.js'
@@ -35,21 +36,22 @@ function event(time, type, attrs) {
 
 test('weapon usage combines item IDs and damage names, excluding pregame, throws and teammate damage', () => {
   const shots = { attacker: player, weapon: { subCategory: 'Main', itemId: 'Item_Weapon_HK416_C' } }
-  const hit = { ...damage, attacker: player, victim: target, damage: 36.5 }
+  const hit = { ...damage, attacker: player, victim: target, damage: 36.5, attackId: 1 }
   const data = analyzeReplay(
     [
       event(-5, 'LogPlayerTakeDamage', hit),
-      event(10, 'LogPlayerAttack', shots),
-      event(11, 'LogPlayerAttack', shots),
+      event(10, 'LogPlayerAttack', { ...shots, attackId: 1 }),
+      event(11, 'LogPlayerAttack', { ...shots, attackId: 2 }),
       event(12, 'LogPlayerAttack', {
         attacker: player,
         weapon: { subCategory: 'Throwable', itemId: 'Item_Weapon_Grenade_C' },
       }),
       event(13, 'LogPlayerTakeDamage', hit),
-      event(14, 'LogPlayerTakeDamage', { ...hit, victim: { ...target, teamId: 1 } }),
+      event(14, 'LogPlayerTakeDamage', { ...hit, attackId: 2, victim: { ...target, teamId: 1 } }),
       event(15, 'LogPlayerKillV2', { killer: player, victim: target, killerDamageInfo: damage }),
       event(16, 'LogPlayerAttack', {
         attacker: player,
+        attackId: 3,
         weapon: { subCategory: 'Main', itemId: 'Item_Weapon_AK47_C' },
       }),
     ],
@@ -57,13 +59,132 @@ test('weapon usage combines item IDs and damage names, excluding pregame, throws
   )
   const { guns } = data.profiles.a
   assert.deepEqual(Object.keys(guns), ['M416', 'AKM'])
-  assert.deepEqual(guns.M416, { kills: 1, damage: 36.5 })
-  assert.deepEqual(guns.AKM, { kills: 0, damage: 0 })
-  assert.deepEqual(weaponStats([guns, guns, {}]).get('M416'), { games: 2, kills: 2, damage: 73 })
+  assert.deepEqual(guns.M416, { kills: 1, damage: 36.5, shots: 2, hits: 1, headHits: 0, downedHits: 0 })
+  assert.deepEqual(guns.AKM, { kills: 0, damage: 0, shots: 1, hits: 0, headHits: 0, downedHits: 0 })
+  assert.deepEqual(weaponStats([guns, guns, {}]).get('M416'), { games: 2, kills: 2, damage: 73, shots: 4, hits: 2 })
   assert.equal(data.timeline[0].meters, 500)
   assert.deepEqual(data.timeline[0].point, [400, 600])
   assert.equal(combatStats(data.timeline, 'A').kills, 1)
   assert.equal(countDeaths(data.timeline, 'C'), 1)
+})
+
+test('shotgun pellets, repeated events and DBNO hits count once per shot and shooter', () => {
+  const weapon = { subCategory: 'Main', itemId: 'Item_Weapon_Winchester_C' }
+  const shot = { attacker: player, weapon, attackId: 42 }
+  const hit = { attacker: player, victim: target, attackId: 42, damage: 10,
+    damageTypeCategory: 'Damage_Gun', damageCauserName: 'WeapWinchester_C' }
+  const { profiles, timeline } = analyzeReplay([
+    event(-2, 'LogPlayerAttack', { ...shot, attackId: 40 }),
+    event(1, 'LogPlayerAttack', { ...shot, attackId: 41, common: { isGame: 0 } }),
+    event(2, 'LogPlayerTakeDamage', hit),
+    event(2, 'LogPlayerTakeDamage', { ...hit, damageReason: 'HeadShot' }),
+    event(2, 'LogPlayerAttack', shot),
+    event(2, 'LogPlayerAttack', shot),
+    event(2, 'LogPlayerAttack', { ...shot, attacker: { ...player, accountId: 'b' } }),
+    event(3, 'LogPlayerAttack', { ...shot, attackId: 43 }),
+    event(3, 'LogPlayerTakeDamage', { ...hit, attackId: 43, victim: { ...target, isDBNO: true }, damage: 0 }),
+    event(4, 'LogPlayerAttack', { ...shot, attackId: 44 }),
+    event(4, 'LogPlayerTakeDamage', { ...hit, attackId: 44, damage: 0 }),
+  ], match)
+  assert.deepEqual(profiles.a.guns.S1897, { kills: 0, damage: 20, shots: 3, hits: 2, headHits: 1, downedHits: 1 })
+  assert.equal(profiles.b.guns.S1897.hits, 0)
+  assert.equal(timeline.length, 2)
+  assert.equal(duelEvents(timeline).length, 1)
+  assert.equal(timeline[0].duel.from.hits, 1)
+  assert.equal(timeline[0].duel.from.head, 1)
+  assert.equal(timeline[0].duel.from.damage, 20)
+})
+
+function fire(time, attacker, attackId, gun = 'HK416') {
+  return event(time, 'LogPlayerAttack', {
+    attacker, attackId, weapon: { subCategory: 'Main', itemId: 'Item_Weapon_' + gun + '_C' },
+  })
+}
+
+function impact(time, attacker, victim, attackId, gun = 'HK416') {
+  return event(time, 'LogPlayerTakeDamage', {
+    ...damage, attacker, victim, attackId, damage: 25, damageCauserName: 'Weap' + gun + '_C',
+  })
+}
+
+test('duels separate repeated contacts, count both sides and link delayed kills to the original knock', () => {
+  const outsider = { ...target, accountId: 'z', name: 'Z', teamId: 3 }
+  const { timeline } = analyzeReplay([
+    fire(1, player, 1),
+    impact(1.1, player, target, 1),
+    fire(9, target, 1, 'AK47'),
+    fire(10, player, 2),
+    impact(10.1, player, target, 2),
+    fire(10.2, target, 2, 'AK47'),
+    impact(10.3, target, player, 2, 'AK47'),
+    fire(10.4, target, 3, 'AK47'),
+    impact(10.5, target, outsider, 3, 'AK47'),
+    fire(11, player, 3),
+    impact(11.2, player, target, 3),
+    event(11.201, 'LogPlayerMakeGroggy', { ...damage, attacker: player, victim: target, attackId: 3, dBNOId: 0 }),
+    fire(11.3, player, 4),
+    event(11.4, 'LogPlayerTakeDamage', {
+      ...damage, attacker: player, victim: { ...target, isDBNO: true }, attackId: 4, damage: 0,
+    }),
+    event(40, 'LogPlayerKillV2', { killer: player, victim: target, killerDamageInfo: damage, attackId: -1, dBNOId: 0 }),
+  ], match)
+  const [first, second] = duelEvents(timeline)
+  assert.equal(duelEvents(timeline).length, 2)
+  assert.equal(first.duel.to.fired, 0)
+  assert.equal(second.kind, 'knock')
+  assert.equal(second.duel.start, 9000)
+  assert.equal(second.duel.end, 11200)
+  assert.deepEqual(second.duel.from, { fired: 2, hits: 2, head: 0, damage: 50, other: 0, weapons: ['M416'] })
+  assert.deepEqual(second.duel.to, { fired: 3, hits: 1, head: 0, damage: 25, other: 1, weapons: ['AKM'] })
+  assert.deepEqual(timeline.find((row) => row.from === 'C').duel.from, second.duel.to)
+  assert.deepEqual(timeline.at(-1).duel, second.duel)
+  assert.deepEqual(duelEvents(timeline, 'AKM'), [second])
+})
+
+test('a one-shot death, respawn, third-party knock and revive split close encounters', () => {
+  const { timeline } = analyzeReplay([
+    fire(1, target, 1),
+    impact(1.05, target, player, 1),
+    event(1.06, 'LogPlayerKillV2', { killer: target, victim: player, killerDamageInfo: damage, attackId: 1 }),
+    fire(3, player, 2),
+    impact(3.05, player, target, 2),
+    event(3.1, 'LogPlayerMakeGroggy', { attacker: { ...target, accountId: 'z' }, victim: target }),
+    fire(3.2, player, 3),
+    event(4, 'LogPlayerRevive', { reviver: { ...target, accountId: 'x' }, victim: target }),
+    fire(4.1, player, 4),
+    impact(4.2, player, target, 4),
+    impact(18, player, target, 7),
+  ], match)
+  const fights = duelEvents(timeline)
+  assert.equal(fights.length, 3)
+  assert.equal(fights[0].kind, 'kill')
+  assert.equal(fights[0].duel.to.fired, 0)
+  assert.deepEqual(fights.map((row) => row.duel.from.fired), [1, 1, 1])
+  assert.equal(timeline.at(-1).duel, undefined)
+})
+
+test('accuracy uses total rounds, excluding legacy games and unmatched damage', () => {
+  const { profiles } = analyzeReplay([
+    event(1, 'LogPlayerAttack', { attacker: player, attackId: 1,
+      weapon: { subCategory: 'Main', itemId: 'Item_Weapon_HK416_C' } }),
+    event(2, 'LogPlayerTakeDamage', { ...damage, attacker: player, victim: target, attackId: 2, damage: 20 }),
+  ], match)
+  const incomplete = profiles.a.guns.M416
+  assert.equal(incomplete.hits, null)
+  assert.equal(shotTotals([incomplete]), null)
+  const legacy = { kills: 1, damage: 80 }
+  const a = { ...legacy, shots: 10, hits: 2, headHits: 1, downedHits: 0 }
+  const b = { ...legacy, shots: 2, hits: 1, headHits: 0, downedHits: 1 }
+  const stats = weaponStats([a, b, legacy, incomplete].map((M416) => ({ M416 }))).get('M416')
+  assert.equal(accuracy(stats), 25)
+  assert.equal(stats.damage, 260)
+  assert.equal(accuracy(shotTotals([a, b])), 25)
+  assert.equal(accuracy(shotTotals([])), null)
+  assert.equal(accuracy(legacy), null)
+  const recent = { ...match, date: new Date().toISOString() }
+  assert.equal(needsShooting(recent, profiles), false)
+  assert.equal(needsShooting(recent, { a: { guns: { M416: legacy } } }), true)
+  assert.equal(needsShooting({ ...match, date: new Date(0).toISOString() }, {}), false)
 })
 
 test('dwell weights preserve stationary time and split lives without counting recall downtime', () => {
