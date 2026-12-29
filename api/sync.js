@@ -43,7 +43,7 @@ async function view(state, forcePresence = false) {
 // Preview deployments can read the public scoreboard without production credentials.
 async function preview(res, params) {
   const url = new URL('https://pubg.huopijiu.com/api/sync')
-  for (const key of ['match', 'team', 'detail', 'presence', 'profile', 'vs', 'vehicles']) {
+  for (const key of ['match', 'team', 'detail', 'presence', 'profile', 'vehicles']) {
     if (params.has(key)) url.searchParams.set(key, params.get(key))
   }
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
@@ -84,32 +84,19 @@ export default async function handler(req, res) {
       return res.json({ games })
     }
     if (req.method === 'GET' && params.has('profile')) {
-      const names = [params.get('profile'), params.get('vs')]
-      const members = names.map((name) => state.members.findIndex((p) => p.name === name))
-      if (members[0] < 0) throw new ApiError(404, '未找到该小队成员')
+      const name = params.get('profile')
+      const member = state.members.findIndex((p) => p.name === name)
+      if (member < 0) throw new ApiError(404, '未找到该小队成员')
       const index = await readProfiles()
       const games = {}
       for (const match of state.matches) {
         const profiles = index[match.id]
         if (!profiles) continue
         const roster = matchRoster(match, state.members)
-        const [mine, other] = members.map((member) => {
-          const i = roster.findIndex((p) => p.member === member)
-          if (i < 0) return null
-          const prof = profiles[match.players[i].id]
-          return prof ? { ...prof, vehicles: mergeVehicles(prof.vehicles) } : null
-        })
-        if (mine || other) {
-          games[match.id] = {
-            mine,
-            other: other ? {
-              guns: other.guns,
-              hasShooting: other.hasShooting,
-              vehicles: other.vehicles,
-              seats: other.seats,
-            } : undefined,
-          }
-        }
+        const i = roster.findIndex((p) => p.member === member)
+        if (i < 0) continue
+        const prof = profiles[match.players[i].id]
+        if (prof) games[match.id] = { mine: { ...prof, vehicles: mergeVehicles(prof.vehicles) } }
       }
       return res.json({ games })
     }

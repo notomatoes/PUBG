@@ -7,6 +7,16 @@ import { needsShooting, saveTimelines } from '../lib/store.js'
 import { accuracy, duelEvents, shotTotals } from '../web/shooting.js'
 import { combatStats, mapInfo } from '../web/stats.js'
 import { dwellSamples, seatStats, vehicleStats, weaponStats } from '../web/profile.js'
+import {
+  activeHours,
+  detailedWeaponStats,
+  frequentTeammates,
+  habitSummary,
+  mapBreakdown,
+  personalBests,
+  playstyleTags,
+  weaponCategory,
+} from '../web/profile-stats.js'
 import { locations } from '../web/locations.js'
 import { measure, mortarRange } from '../web/tactical.js'
 import { hasTopo, sampleElev } from '../web/topo.js'
@@ -349,4 +359,101 @@ test('vehicle extraction separates driver vs passenger distance, top speed, and 
     }),
     { 罗尼皮卡: { drive: 700, ride: 100, drives: 2, trips: 3, maxSpeed: 88 } },
   )
+})
+
+test('extractHabits records heal HP, heal items, and throwables for new replays', () => {
+  const data = analyzeReplay([
+    event(40, 'LogHeal', { character: player, healAmount: 75.5, item: { itemId: 'Item_Heal_FirstAid_C' } }),
+    event(45, 'LogHeal', { character: player, healAmount: 10, item: { itemId: 'Item_Heal_Bandage_C' } }),
+    event(50, 'LogPlayerUseThrowable', { attacker: player, weapon: { itemId: 'Item_Weapon_SmokeBomb_C' } }),
+    event(52, 'LogPlayerUseThrowable', { attacker: player, weapon: { itemId: 'Item_Weapon_Grenade_C' } }),
+    event(55, 'LogPlayerUseThrowable', { attacker: player, weapon: { itemId: 'Item_Weapon_SmokeBomb_C' } }),
+  ], match)
+  assert.equal(data.profiles.a.healHp, 85.5)
+  assert.deepEqual({ ...data.profiles.a.healItems }, { 急救包: 1, 绷带: 1 })
+  assert.deepEqual({ ...data.profiles.a.throwables }, { 烟雾弹: 2, 手雷: 1 })
+})
+
+test('profile-stats computes detailed weapons, maps, habits, records, teammates, hours and tags', () => {
+  assert.equal(weaponCategory('M416').key, 'ar')
+  assert.equal(weaponCategory('SLR').key, 'dmr')
+  assert.equal(weaponCategory('Kar98k').key, 'sr')
+
+  const m1 = {
+    id: 'm1', date: '2026-12-24T15:30:00Z', map: 'Baltic_Main', mode: 'squad', type: 'official',
+    players: [
+      { member: 0, name: 'A', team: 1, rank: 1, kills: 6, deaths: 0, death: 'alive', damage: 640, head: 2, knocks: 5, assists: 2, revives: 1, heals: 4, boosts: 5, walk: 1800, ride: 2200, swim: 100, time: 1600, longest: 245 },
+      { member: 1, name: 'B', team: 1, rank: 1, kills: 3, deaths: 0, death: 'alive', damage: 320 },
+    ],
+  }
+  const m2 = {
+    id: 'm2', date: '2026-12-25T16:15:00Z', map: 'Desert_Main', mode: 'squad', type: 'official',
+    players: [
+      { member: 0, name: 'A', team: 1, rank: 8, kills: 2, deaths: 1, death: 'byplayer', damage: 280, head: 1, knocks: 2, assists: 0, revives: 1, heals: 2, boosts: 3, walk: 1200, ride: 1000, swim: 0, time: 900, longest: 110 },
+      { member: 1, name: 'B', team: 1, rank: 8, kills: 1, deaths: 1, death: 'byplayer', damage: 150 },
+    ],
+  }
+  const m3 = {
+    id: 'm3', date: '2026-12-26T17:15:00Z', map: 'Baltic_Main', mode: 'squad', type: 'official',
+    players: [
+      { member: 0, name: 'A', team: 1, rank: 15, kills: 4, deaths: 1, death: 'byzone', damage: 410, head: 2, knocks: 4, assists: 1, revives: 0, heals: 3, boosts: 2, walk: 900, ride: 300, swim: 0, time: 700, longest: 88 },
+    ],
+  }
+  const rows = [m1, m2, m3].map((m) => ({ match: m, player: m.players[0] }))
+  const profileMap = new Map([
+    ['m1', { hasShooting: true, guns: { M416: { kills: 4, damage: 400, shots: 80, hits: 20, headHits: 5, downedHits: 2 }, SLR: { kills: 2, damage: 240, shots: 20, hits: 8, headHits: 2, downedHits: 0 } }, healHp: 140, healItems: { 急救包: 2 }, throwables: { 烟雾弹: 3 }, tracks: [[[100, 100, 10], [200, 200, 25]]] }],
+    ['m2', { hasShooting: true, guns: { M416: { kills: 2, damage: 280, shots: 40, hits: 10, headHits: 2, downedHits: 1 } } }],
+  ])
+
+  const w = detailedWeaponStats(rows.map((r) => ({ ...r, profile: profileMap.get(r.match.id) })))
+  assert.equal(w.totalGames, 2)
+  const m4 = w.guns.find((g) => g.name === 'M416')
+  assert.equal(m4.usageRate, 100)
+  assert.equal(m4.accuracy, 25)
+  assert.equal(Math.round(m4.headRate), 23)
+  assert.equal(m4.downedHits, 3)
+  assert.equal(m4.matches.length, 2)
+  assert.equal(w.categories[0].key, 'ar')
+
+  const maps = mapBreakdown(rows, profileMap)
+  assert.equal(maps[0].map, 'Baltic_Main')
+  assert.equal(maps[0].count, 2)
+  assert.equal(maps[0].trackedCount, 1)
+  assert.equal(maps[0].wins, 1)
+
+  const habits = habitSummary(rows, profileMap)
+  assert.equal(habits.heals, 9)
+  assert.equal(habits.boosts, 10)
+  assert.equal(habits.revives, 2)
+  assert.equal(habits.healHp, 140)
+  assert.deepEqual(habits.healItems, [['急救包', 2]])
+  assert.deepEqual(habits.throwables, [['烟雾弹', 3]])
+  assert.equal(habits.deaths.alive, 1)
+  assert.equal(habits.deaths.byplayer, 1)
+  assert.equal(habits.deaths.byzone, 1)
+
+  const bests = personalBests(rows)
+  assert.equal(bests.find((b) => b.key === 'kills').value, 6)
+  assert.equal(bests.find((b) => b.key === 'longest').value, 245)
+
+  const mates = frequentTeammates(rows, 0, ['A', 'B'])
+  assert.equal(mates[0].name, 'B')
+  assert.equal(mates[0].count, 3 - 1)
+  assert.equal(mates[0].winRate, 50)
+
+  const hours = activeHours(rows)
+  assert.equal(hours[23].count, 1)
+  assert.equal(hours[0].count, 1)
+  assert.equal(hours[1].count, 1)
+
+  const tags = playstyleTags({
+    summary: { count: 3, kills: 12, head: 20, damage: 240 },
+    weapons: w,
+    habits,
+    vehicles: { driveShare: 80, totalDist: 6000 },
+    hours,
+  })
+  assert.ok(tags.some((t) => t.label === '步枪主力'))
+  assert.ok(tags.some((t) => t.label === '夜猫玩家'))
+  assert.ok(tags.some((t) => t.label === '小队老司机'))
 })

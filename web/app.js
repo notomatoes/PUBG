@@ -114,7 +114,6 @@ let lastCheck = 0
 let syncing = false
 const AUTO_SYNC_MS = 10 * 60 * 1000
 let member = 0,
-  opponent = 1,
   sort = 'damage',
   carSort = 'drive',
   boardMode = 'stats',
@@ -166,8 +165,6 @@ async function request(body, token = '', query = '') {
 function restoreFilters() {
   const params = new URLSearchParams(location.search)
   member = Math.max(0, data.members.indexOf(params.get('player')))
-  opponent = data.members.indexOf(params.get('vs'))
-  if (opponent < 0 || opponent === member) opponent = member === 0 ? 1 : 0
   filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
   $('map').value = params.get('map') || ''
   const key = params.get('period')
@@ -204,7 +201,6 @@ function updateLink() {
   const url = new URL(location.href)
   const params = new URLSearchParams()
   if (member) params.set('player', data.members[member])
-  if (tab === 'compare' && data.members[opponent]) params.set('vs', data.members[opponent])
   if (filter) params.set('mode', filter)
   if ($('map').value) params.set('map', $('map').value)
   if (period !== 'all') params.set('period', period)
@@ -229,7 +225,6 @@ function load(next) {
   $('map').value = map
   if (first) restoreFilters()
   if (member >= data.members.length) member = 0
-  if (opponent >= data.members.length || member === opponent) opponent = member === 0 ? 1 : 0
   $('season').textContent = data.season ? 'SEASON ' + data.season.split('-').pop() : 'PUBG'
   $('updated').textContent = data.updated ? '更新于 ' + timestamp(data.updated) + ' · 北京时间' : ''
   $('status').textContent = data.pending ? '还有 ' + data.pending + ' 场待同步，请稍后再次同步。' : ''
@@ -449,103 +444,6 @@ function radar(ready) {
     '<button id="help" aria-label="指标说明">?</button></div>' + (ready ? '' : empty) + '</section>'
 }
 
-function compareView() {
-  const other = board[opponent]
-  const options = data.members
-    .map(
-      (name, i) =>
-        '<option value="' +
-        i +
-        '" ' +
-        (i === opponent ? 'selected' : '') +
-        (i === member ? ' disabled' : '') +
-        '>' +
-        escape(name) +
-        '</option>',
-    )
-    .join('')
-  const rows = Object.entries({
-    ...columns,
-    kills: '总击杀',
-    head: '爆头率',
-    assists: '场均助攻',
-    time: '平均时长',
-  })
-    .map(([key, name]) => {
-      function show(row) {
-        if (!row.count) return '—'
-        if (key === 'head') return number(row.head, 1) + '%'
-        if (key === 'time') return clock(row.time)
-        if (key === 'assists') return number(row.assists, 1)
-        return value(row, key)
-      }
-      return (
-        '<div class="versus"><b class="' +
-        (selected[key] > other[key] ? 'accent' : '') +
-        '">' +
-        show(selected) +
-        '</b><span>' +
-        name +
-        '</span><b class="' +
-        (other[key] > selected[key] ? 'blue' : '') +
-        '">' +
-        show(other) +
-        '</b></div>'
-      )
-    })
-    .join('')
-  const myMeta = formatMeta(data.meta?.[member])
-  const otherMeta = formatMeta(data.meta?.[opponent])
-  const extraRows = []
-  if (myMeta?.level || otherMeta?.level) {
-    const a = myMeta?.level?.score ?? -1
-    const b = otherMeta?.level?.score ?? -1
-    extraRows.push(
-      '<div class="versus versus-meta"><b class="' +
-        (a > b ? 'accent' : '') +
-        '" title="' +
-        escape(myMeta?.level?.title || '') +
-        '">' +
-        escape(myMeta?.level?.text || '—') +
-        '</b><span>账号等级</span><b class="' +
-        (b > a ? 'blue' : '') +
-        '" title="' +
-        escape(otherMeta?.level?.title || '') +
-        '">' +
-        escape(otherMeta?.level?.text || '—') +
-        '</b></div>',
-    )
-  }
-  if (myMeta?.clan || otherMeta?.clan) {
-    extraRows.push(
-      '<div class="versus versus-meta"><b title="' +
-        escape(myMeta?.clan?.title || '') +
-        '">' +
-        escape(myMeta?.clan ? myMeta.clan.short + (myMeta.clan.level != null ? ' Lv.' + myMeta.clan.level : '') : '—') +
-        '</b><span>所属公会</span><b title="' +
-        escape(otherMeta?.clan?.title || '') +
-        '">' +
-        escape(
-          otherMeta?.clan
-            ? otherMeta.clan.short + (otherMeta.clan.level != null ? ' Lv.' + otherMeta.clan.level : '')
-            : '—',
-        ) +
-        '</b></div>',
-    )
-  }
-  return (
-    '<section class="card"><div class="heading versusTitle"><button id="swapPlayer">' +
-    face(member) +
-    escape(data.members[member]) +
-    '</button><small>VS</small><select id="opponent" aria-label="对比好友">' +
-    options +
-    '</select></div>' +
-    rows +
-    extraRows.join('') +
-    '</section>'
-  )
-}
-
 function history(rows) {
   const filtered = filterPlayerRows(rows, matchFilter)
   const chips = rows.length
@@ -612,7 +510,7 @@ function history(rows) {
     matchFilter !== 'all' ? '筛选 ' + filtered.length + ' / ' + rows.length + ' 场' : '共 ' + rows.length + ' 场'
   return (
     '<section class="card history"><div class="heading">' +
-    title('list', tab === 'compare' && data.members[opponent] ? '共同对局' : '对局记录') +
+    title('list', '对局记录') +
     '<small>' +
     summary +
     '</small></div>' +
@@ -734,7 +632,7 @@ function chickenBanner(now) {
 function render() {
   const hash = location.hash.slice(1)
   const nextTab = hash.startsWith('match/') ? 'match'
-    : ['history', 'compare', 'team', 'tactical'].includes(hash) ? hash : 'home'
+    : ['history', 'profile', 'team', 'tactical'].includes(hash) ? hash : 'home'
   const leavingTeam = tab === 'team' && nextTab !== 'team'
   const enteringTeam = tab !== 'team' && nextTab === 'team'
   tab = nextTab
@@ -809,24 +707,39 @@ function render() {
     ['分均伤害', value(selected, 'dpm')],
     ['总击杀', selected.kills],
   ])
-  const comparing = tab === 'compare' && board[opponent] != null
-  const rows = comparing
-    ? selected.rows.filter((r) => r.match.players.some((p) => p.member === opponent))
-    : selected.rows
+  if (tab === 'profile') {
+    $('content').innerHTML = '<div id="player-profile"></div>'
+    showProfile($('player-profile'), {
+      matches,
+      member,
+      members: data.members,
+      board,
+      request,
+      escape,
+      clock,
+      timestamp,
+      historyHtml: history,
+      mountRadar,
+      cacheKey: String(data.updated || 0),
+      onOpenMatch: (id) => openDetail(id),
+      onSwitchMember: (idx) => {
+        member = idx
+        limit = 10
+        render()
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      },
+    })
+    return
+  }
   const upper =
     tab === 'history'
       ? ''
-      : '<div class="layout">' + (comparing ? compareView() : ranking(matches)) + radar(selected.count) + '</div>'
+      : '<div class="layout">' + ranking(matches) + radar(selected.count) + '</div>'
   const highlight = tab === 'home' ? chickenBanner(now) : ''
-  const profile = tab === 'compare' ? '<div id="player-profile"></div>' : ''
-  $('content').innerHTML = highlight + upper + profile + history(rows)
+  $('content').innerHTML = highlight + upper + history(selected.rows)
   const chart = document.querySelector('.radar')
   if (chart && selected.count) {
-    mountRadar(chart, board, data.members, member, comparing ? opponent : null, escape)
-  }
-  if (profile) {
-    const names = [data.members[member], data.members[opponent]].filter(Boolean)
-    showProfile($('player-profile'), matches, names, request, escape)
+    mountRadar(chart, board, data.members, member, escape)
   }
 }
 
@@ -1097,7 +1010,7 @@ document.addEventListener('click', (e) => {
   if (item.id === 'date-done') return closeDates()
   if (!data) return
   if (item.id === 'manage' || item.id === 'first') return roster(true)
-  if (item.id === 'pick' || item.id === 'swapPlayer') return roster(!data.members.length)
+  if (item.id === 'pick') return roster(!data.members.length)
   if (item.id === 'help')
     return modal(
       '指标说明',
@@ -1107,9 +1020,7 @@ document.addEventListener('click', (e) => {
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
   if (d.match) return openDetail(d.match)
   if (d.member !== undefined) {
-    const next = Number(d.member)
-    if (opponent === next) opponent = member
-    member = next
+    member = Number(d.member)
     $('modal').close()
     limit = 10
   } else if (d.period) {
@@ -1132,8 +1043,7 @@ document.addEventListener('click', (e) => {
   render()
 })
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'opponent') opponent = Number(e.target.value)
-  else if (['range', 'start', 'end'].includes(e.target.id)) {
+  if (['range', 'start', 'end'].includes(e.target.id)) {
     period = $('range').value
     if (e.target.id === 'range' && period === 'day') $('start').value = $('end').value
     if ($('start').value > $('end').value) {
@@ -1160,7 +1070,7 @@ async function refreshPresence() {
     if (Array.isArray(result.presence)) {
       data.presence = result.presence
       if (tab === 'team') teamView.update(data)
-      else if (tab !== 'compare' && !document.querySelector('.radar-select[open]')) render()
+      else if (tab !== 'profile' && !document.querySelector('.radar-select[open]')) render()
       else applyHeroPresence(member)
     }
   } catch {

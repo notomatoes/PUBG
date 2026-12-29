@@ -21,8 +21,7 @@ function average(rows) {
   )
 }
 
-export function mountRadar(root, board, names, member, opponent, escape) {
-  const compare = opponent != null
+export function mountRadar(root, board, names, member, escape) {
   const active = board.filter((row) => row.count)
   const mine = board[member]
   const candidates = active.filter((row) => row !== mine)
@@ -56,12 +55,6 @@ export function mountRadar(root, board, names, member, opponent, escape) {
   function polygon(row, color, dashed) {
     return `<polygon class="other" style="--tone:${color}" stroke-dasharray="${dashed ? '5 4' : 'none'}"
       points="${points(100, row).join(' ')}"/>`
-  }
-  if (compare) {
-    if (!board[opponent].count) return
-    lines.innerHTML = polygon(board[opponent], 'var(--blue)', true)
-    legend.insertAdjacentHTML('beforeend', `<span>${escape(names[opponent])}</span>`)
-    return
   }
   if (!candidates.length) return
   legend.insertAdjacentHTML(
