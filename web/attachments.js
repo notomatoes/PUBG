@@ -180,7 +180,7 @@ export function attachmentIcon(key) {
   return ATTACHMENTS[key] ? '/icons/att-' + key + '.webp' : ''
 }
 
-export function attachmentChipsHtml(keys, escape, { size = '' } = {}) {
+export function attachmentChipsHtml(keys, escape, { size = '', showLabel = false, short = false } = {}) {
   const ordered = sortAttachmentKeys(keys)
   if (!ordered.length) return ''
   const cls = size ? 'att-tiles is-' + size : 'att-tiles'
@@ -189,7 +189,11 @@ export function attachmentChipsHtml(keys, escape, { size = '' } = {}) {
       const info = attachmentInfo(key)
       const icon = attachmentIcon(key)
       const tip = `${info.slotLabel} · ${info.label}`
-      if (!icon) return `<span class="att-tile is-text" title="${escape(tip)}">${escape(info.short)}</span>`
+      const text = short ? info.short : info.label
+      if (!icon) return `<span class="att-tile is-text" title="${escape(tip)}">${escape(showLabel ? text : info.short)}</span>`
+      if (showLabel) {
+        return `<span class="att-tile is-labeled" title="${escape(tip)}"><img class="att-icon" src="${icon}" alt="" loading="lazy"><span>${escape(text)}</span></span>`
+      }
       return `<span class="att-tile" title="${escape(tip)}"><img class="att-icon" src="${icon}" alt="${escape(info.label)}" loading="lazy"></span>`
     })
     .join('')}</span>`

@@ -308,7 +308,7 @@ function renderOverview(el, state, ctx) {
               ? `<div class="pf-pref-atts">${attachmentChipsHtml(
                   topGun.topLoadout.map((a) => a.key),
                   escape,
-                  { size: 'sm' },
+                  { size: 'sm', showLabel: true },
                 )}</div>`
               : ''
           }
@@ -502,15 +502,16 @@ function renderWeapons(el, state, ui, ctx) {
       const bodyHits = Math.max(0, g.hits - g.headHits - g.downedHits)
       const attHtml = g.attSlots?.length
         ? `<div class="pf-att-section">
-            <div class="pf-move-label"><span>常用配件</span><small>按开火发数统计各槽位占比（悬停查看名称）</small></div>
+            <div class="pf-move-label"><span>常用配件</span><small>按开火发数统计各槽位占比</small></div>
             <div class="pf-att-grid">${g.attSlots
               .map((slot) => {
                 const topIcon = attachmentIcon(slot.top.key)
-                const headVisual = topIcon
-                  ? `<img class="att-icon is-lg" src="${topIcon}" alt="${escape(slot.top.label)}" loading="lazy">`
-                  : `<b>${escape(slot.top.short)}</b>`
+                const headVisual = `<div class="pf-att-top">
+                  ${topIcon ? `<img class="att-icon is-sm" src="${topIcon}" alt="" loading="lazy">` : ''}
+                  <b>${escape(slot.top.label)}</b>
+                </div>`
                 return `<div class="pf-att-slot">
-                  <div class="pf-att-slot-head" title="${escape(slot.slotLabel + ' · ' + slot.top.label + ' (' + slot.top.pct + '%)')}">
+                  <div class="pf-att-slot-head">
                     <span>${escape(slot.slotLabel)}</span>
                     ${headVisual}
                   </div>
@@ -518,11 +519,11 @@ function renderWeapons(el, state, ui, ctx) {
                     .slice(0, 3)
                     .map((item) => {
                       const ic = attachmentIcon(item.key)
-                      const label = ic
-                        ? `<img class="att-icon is-xs" src="${ic}" alt="${escape(item.label)}" loading="lazy">`
-                        : `<span class="pf-att-bar-label">${escape(item.short)}</span>`
                       return `<div class="pf-att-bar" title="${escape(item.label)} · ${item.count} 发 (${item.pct}%)">
-                        <span class="pf-att-bar-icon">${label}</span>
+                        <span class="pf-att-bar-item">
+                          ${ic ? `<img class="att-icon is-xs" src="${ic}" alt="" loading="lazy">` : ''}
+                          <span class="pf-att-bar-label">${escape(item.label)}</span>
+                        </span>
                         <span class="pf-att-bar-track"><i style="width:${item.pct}%"></i></span>
                         <span class="pf-att-bar-pct">${item.pct}%</span>
                       </div>`

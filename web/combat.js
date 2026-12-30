@@ -80,7 +80,7 @@ export function combatView(root, match, player, escape, clock) {
     if (selected.duel) details.push(duelDetails(selected, escape, clock))
     else if (selected.attachments?.length) {
       details.push(
-        `<div class="fight-loadout"><span class="fight-loadout-label">配件</span>${attachmentChipsHtml(selected.attachments, escape)}</div>`,
+        `<div class="fight-loadout"><span class="fight-loadout-label">配件</span>${attachmentChipsHtml(selected.attachments, escape, { showLabel: true })}</div>`,
       )
     }
     if (selected.point) {

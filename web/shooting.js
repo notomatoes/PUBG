@@ -100,7 +100,7 @@ export function duelDetails(row, escape, clock) {
     .flatMap(([name, byWeapon]) =>
       Object.entries(byWeapon || {}).map(([gun, keys]) => {
         if (!keys?.length) return ''
-        return `<div class="duel-loadout-row"><span class="duel-loadout-actor"><b>${escape(name)}</b><em>${escape(gun)}</em></span>${attachmentChipsHtml(keys, escape, { size: 'sm' })}</div>`
+        return `<div class="duel-loadout-row"><span class="duel-loadout-actor"><b>${escape(name)}</b><em>${escape(gun)}</em></span>${attachmentChipsHtml(keys, escape, { size: 'sm', showLabel: true })}</div>`
       }),
     )
     .filter(Boolean)

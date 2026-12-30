@@ -4582,9 +4582,29 @@ body.is-tactical footer {
   font-weight: 600;
   color: #e3e7ef;
 }
+.att-tile.is-labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 26px;
+  padding: 0 8px 0 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: #e3e7ef;
+  white-space: nowrap;
+}
 .att-tiles.is-sm .att-tile {
   width: 24px;
   height: 24px;
+}
+.att-tiles.is-sm .att-tile.is-labeled {
+  width: auto;
+  height: 24px;
+  gap: 4px;
+  padding: 0 7px 0 4px;
+  font-size: 11px;
 }
 .att-tiles.is-xs .att-tile {
   width: 20px;
@@ -4598,8 +4618,10 @@ body.is-tactical footer {
   height: 19px;
   object-fit: contain;
   opacity: 0.92;
+  flex: none;
 }
-.att-tiles.is-sm .att-icon {
+.att-tiles.is-sm .att-icon,
+.att-icon.is-sm {
   width: 18px;
   height: 18px;
 }
@@ -4607,11 +4629,6 @@ body.is-tactical footer {
 .att-icon.is-xs {
   width: 15px;
   height: 15px;
-}
-.att-icon.is-lg {
-  width: 26px;
-  height: 26px;
-  opacity: 0.96;
 }
 
 /* Combat expanded & shooting panel loadouts */
@@ -4694,7 +4711,7 @@ body.is-tactical footer {
 }
 .pf-att-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(204px, 1fr));
   gap: 8px;
 }
 .pf-att-slot {
@@ -4708,11 +4725,27 @@ body.is-tactical footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
-.pf-att-slot-head span {
+.pf-att-slot-head > span {
   font-size: 11px;
   color: var(--muted);
+  flex: none;
+}
+.pf-att-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pf-att-top b {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f3f5f8;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pf-att-bars {
   display: grid;
@@ -4720,14 +4753,16 @@ body.is-tactical footer {
 }
 .pf-att-bar {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 32px;
+  grid-template-columns: 84px minmax(0, 1fr) 34px;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 11px;
 }
-.pf-att-bar-icon {
-  display: inline-grid;
-  place-items: center;
+.pf-att-bar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 .pf-att-bar-label {
   color: #cfd4de;
@@ -4759,6 +4794,6 @@ body.is-tactical footer {
     padding-left: 0;
   }
   .pf-att-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 }
