@@ -1,7 +1,7 @@
 import { battleMap } from './stats.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
 import { vehicleIcon, weaponIcon } from './weapons.js'
-import { attachmentChipsHtml } from './attachments.js'
+import { attachmentChipsHtml, attachmentIcon } from './attachments.js'
 import {
   activeHours,
   detailedWeaponStats,
@@ -308,7 +308,7 @@ function renderOverview(el, state, ctx) {
               ? `<div class="pf-pref-atts">${attachmentChipsHtml(
                   topGun.topLoadout.map((a) => a.key),
                   escape,
-                  { short: true },
+                  { size: 'sm' },
                 )}</div>`
               : ''
           }
@@ -502,23 +502,34 @@ function renderWeapons(el, state, ui, ctx) {
       const bodyHits = Math.max(0, g.hits - g.headHits - g.downedHits)
       const attHtml = g.attSlots?.length
         ? `<div class="pf-att-section">
-            <div class="pf-move-label"><span>常用配件</span><small>按开火发数统计各槽位占比</small></div>
+            <div class="pf-move-label"><span>常用配件</span><small>按开火发数统计各槽位占比（悬停查看名称）</small></div>
             <div class="pf-att-grid">${g.attSlots
-              .map(
-                (slot) => `<div class="pf-att-slot">
-                  <div class="pf-att-slot-head"><span>${escape(slot.slotLabel)}</span><b>${escape(slot.top.label)}</b></div>
+              .map((slot) => {
+                const topIcon = attachmentIcon(slot.top.key)
+                const headVisual = topIcon
+                  ? `<img class="att-icon is-lg" src="${topIcon}" alt="${escape(slot.top.label)}" loading="lazy">`
+                  : `<b>${escape(slot.top.short)}</b>`
+                return `<div class="pf-att-slot">
+                  <div class="pf-att-slot-head" title="${escape(slot.slotLabel + ' · ' + slot.top.label + ' (' + slot.top.pct + '%)')}">
+                    <span>${escape(slot.slotLabel)}</span>
+                    ${headVisual}
+                  </div>
                   <div class="pf-att-bars">${slot.items
                     .slice(0, 3)
-                    .map(
-                      (item) => `<div class="pf-att-bar" title="${escape(item.label)} · ${item.count} 发 (${item.pct}%)">
-                        <span class="pf-att-bar-label">${escape(item.short)}</span>
+                    .map((item) => {
+                      const ic = attachmentIcon(item.key)
+                      const label = ic
+                        ? `<img class="att-icon is-xs" src="${ic}" alt="${escape(item.label)}" loading="lazy">`
+                        : `<span class="pf-att-bar-label">${escape(item.short)}</span>`
+                      return `<div class="pf-att-bar" title="${escape(item.label)} · ${item.count} 发 (${item.pct}%)">
+                        <span class="pf-att-bar-icon">${label}</span>
                         <span class="pf-att-bar-track"><i style="width:${item.pct}%"></i></span>
                         <span class="pf-att-bar-pct">${item.pct}%</span>
-                      </div>`,
-                    )
+                      </div>`
+                    })
                     .join('')}</div>
-                </div>`,
-              )
+                </div>`
+              })
               .join('')}</div>
           </div>`
         : ''
@@ -566,7 +577,11 @@ function renderWeapons(el, state, ui, ctx) {
           </td></tr>`
         : ''
       const inlineAtts = g.topLoadout?.length
-        ? `<span class="pf-gun-atts">${escape(g.topLoadout.map((a) => a.short).join(' · '))}</span>`
+        ? `<div class="pf-gun-atts">${attachmentChipsHtml(
+            g.topLoadout.map((a) => a.key),
+            escape,
+            { size: 'xs' },
+          )}</div>`
         : ''
       return `<tr class="pf-gun-row${isOpen ? ' is-open' : ''}" data-gun="${escape(g.name)}">
         <td class="pf-gun-cell">
@@ -622,7 +637,11 @@ function renderWeapons(el, state, ui, ctx) {
       <div class="heading"><h2>枪械详细数据</h2><div class="tags">${sortKeys
         .map(([k, label]) => `<button type="button" data-w-sort="${k}" aria-pressed="${k === sortBy}">${label}</button>`)
         .join('')}</div></div>
-      <p class="pf-note">点击任意枪械行可展开射击构成与代表对局。命中率、爆头命中率、补枪和均发伤害仅统计有逐发记录的对局（含补枪，排除友伤）。</p>
+      <p class="pf-note">点击任意枪械行可展开射击构成、常用配件与代表对局。命中率、爆头命中率、补枪和均发伤害仅统计有逐发记录的对局（含补枪，排除友伤）。${
+        weapons.attGames < weapons.totalGames
+          ? ` 配件统计当前已补齐 ${weapons.attGames} / ${weapons.totalGames} 局。`
+          : ''
+      }</p>
       <div class="scroll"><table class="pf-table pf-gun-table">
         <thead><tr><th>枪械</th><th>使用率</th><th>击杀</th><th>伤害</th><th>命中率</th><th>爆头命中</th><th>补枪</th><th>均发伤害</th></tr></thead>
         <tbody>${rowsHtml || '<tr><td colspan="8" class="empty">该类别暂无枪械数据</td></tr>'}</tbody>

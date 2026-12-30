@@ -42,6 +42,7 @@ export function detailedWeaponStats(items) {
   const cats = new Map()
   let totalGames = 0
   let shootingGames = 0
+  let attGames = 0
   let totalKills = 0
   let totalDamage = 0
   let totalShots = 0
@@ -55,6 +56,7 @@ export function detailedWeaponStats(items) {
     totalGames++
     const hasShooting = Boolean(profile.hasShooting)
     if (hasShooting) shootingGames++
+    if (profile.hasAttachments) attGames++
     const usedCats = new Set()
     for (const [name, g] of Object.entries(guns)) {
       const cat = weaponCategory(name)
@@ -175,6 +177,7 @@ export function detailedWeaponStats(items) {
   return {
     totalGames,
     shootingGames,
+    attGames,
     totalKills,
     totalDamage: Math.round(totalDamage),
     totalShots,

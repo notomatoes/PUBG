@@ -176,15 +176,21 @@ export function summarizeAttachments(counts) {
     })
 }
 
-export function attachmentChipsHtml(keys, escape, { short = false, showSlot = false } = {}) {
+export function attachmentIcon(key) {
+  return ATTACHMENTS[key] ? '/icons/att-' + key + '.webp' : ''
+}
+
+export function attachmentChipsHtml(keys, escape, { size = '' } = {}) {
   const ordered = sortAttachmentKeys(keys)
   if (!ordered.length) return ''
-  return `<span class="att-chips">${ordered
+  const cls = size ? 'att-tiles is-' + size : 'att-tiles'
+  return `<span class="${cls}">${ordered
     .map((key) => {
       const info = attachmentInfo(key)
-      const text = short ? info.short : info.label
+      const icon = attachmentIcon(key)
       const tip = `${info.slotLabel} · ${info.label}`
-      return `<span class="att-chip is-${info.slot}" title="${escape(tip)}">${showSlot ? `<i class="att-slot">${escape(info.slotLabel)}</i>` : ''}${escape(text)}</span>`
+      if (!icon) return `<span class="att-tile is-text" title="${escape(tip)}">${escape(info.short)}</span>`
+      return `<span class="att-tile" title="${escape(tip)}"><img class="att-icon" src="${icon}" alt="${escape(info.label)}" loading="lazy"></span>`
     })
     .join('')}</span>`
 }

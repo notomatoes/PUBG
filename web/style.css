@@ -4559,54 +4559,59 @@ body.is-tactical footer {
   }
 }
 
-/* Weapon attachments */
-.att-chips {
+/* Weapon attachments (white silhouette icons matching weapon/vehicle HUD style) */
+.att-tiles {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
-.att-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  background: #262a34;
-  color: #e3e7ef;
+.att-tile {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  background: #242832;
+  flex: none;
+}
+.att-tile.is-text {
+  width: auto;
+  padding: 0 6px;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.35;
-  white-space: nowrap;
+  color: #e3e7ef;
 }
-.att-chip.is-sight {
-  background: #332c19;
-  color: #ffd873;
+.att-tiles.is-sm .att-tile {
+  width: 24px;
+  height: 24px;
 }
-.att-chip.is-muzzle {
-  background: #1c2c38;
-  color: #8fd0ff;
+.att-tiles.is-xs .att-tile {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  background: #222630;
 }
-.att-chip.is-grip {
-  background: #193126;
-  color: #79e6af;
+.att-icon {
+  display: block;
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+  opacity: 0.92;
 }
-.att-chip.is-mag {
-  background: #2a2436;
-  color: #cfb0ff;
+.att-tiles.is-sm .att-icon {
+  width: 18px;
+  height: 18px;
 }
-.att-chip.is-stock {
-  background: #32241d;
-  color: #ffb88c;
+.att-tiles.is-xs .att-icon,
+.att-icon.is-xs {
+  width: 15px;
+  height: 15px;
 }
-.att-chip.is-side {
-  background: #292d38;
-  color: #c8d0de;
-}
-.att-slot {
-  font-style: normal;
-  font-weight: 400;
-  opacity: 0.72;
+.att-icon.is-lg {
+  width: 26px;
+  height: 26px;
+  opacity: 0.96;
 }
 
 /* Combat expanded & shooting panel loadouts */
@@ -4674,20 +4679,14 @@ body.is-tactical footer {
 
 /* Profile weapon attachment breakdown */
 .pf-pref-atts {
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .pf-gun-cell-wrap {
   display: grid;
-  gap: 3px;
+  gap: 4px;
 }
 .pf-gun-atts {
-  font: 400 11px/1.25 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  color: var(--muted);
   padding-left: 62px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 260px;
 }
 .pf-att-section {
   display: grid;
@@ -4695,7 +4694,7 @@ body.is-tactical footer {
 }
 .pf-att-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
   gap: 8px;
 }
 .pf-att-slot {
@@ -4703,11 +4702,11 @@ body.is-tactical footer {
   border-radius: 4px;
   background: #1c1f26;
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 .pf-att-slot-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
@@ -4715,21 +4714,20 @@ body.is-tactical footer {
   font-size: 11px;
   color: var(--muted);
 }
-.pf-att-slot-head b {
-  font-size: 13px;
-  color: #f3f5f8;
-  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
 .pf-att-bars {
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 .pf-att-bar {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  grid-template-columns: 20px minmax(0, 1fr) 32px;
   align-items: center;
   gap: 6px;
   font-size: 11px;
+}
+.pf-att-bar-icon {
+  display: inline-grid;
+  place-items: center;
 }
 .pf-att-bar-label {
   color: #cfd4de;
@@ -4759,7 +4757,6 @@ body.is-tactical footer {
 @media (max-width: 700px) {
   .pf-gun-atts {
     padding-left: 0;
-    max-width: 180px;
   }
   .pf-att-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

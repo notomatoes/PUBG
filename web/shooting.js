@@ -49,7 +49,7 @@ export function shootingDetails(friends, players, weapon, primary, escape) {
         const chips = attachmentChipsHtml(
           slots.map((s) => s.top.key),
           escape,
-          { short: true },
+          { size: 'xs' },
         )
         return `<div class="shot-loadout-row"><b>${escape(gunName)}</b>${chips}</div>`
       })
@@ -100,7 +100,7 @@ export function duelDetails(row, escape, clock) {
     .flatMap(([name, byWeapon]) =>
       Object.entries(byWeapon || {}).map(([gun, keys]) => {
         if (!keys?.length) return ''
-        return `<div class="duel-loadout-row"><span class="duel-loadout-actor"><b>${escape(name)}</b><em>${escape(gun)}</em></span>${attachmentChipsHtml(keys, escape, { short: true })}</div>`
+        return `<div class="duel-loadout-row"><span class="duel-loadout-actor"><b>${escape(name)}</b><em>${escape(gun)}</em></span>${attachmentChipsHtml(keys, escape, { size: 'sm' })}</div>`
       }),
     )
     .filter(Boolean)
