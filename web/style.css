@@ -2866,7 +2866,9 @@ body.is-tactical footer {
   border: 0;
   border-radius: 0;
 }
-.contour-layer {
+.lowground-layer,
+.contour-layer,
+.grid-layer {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -3087,6 +3089,10 @@ body.is-tactical footer {
   font-size: 12px;
   color: var(--muted);
 }
+.topo-controls {
+  display: grid;
+  gap: 8px;
+}
 .topo-controls button {
   width: 100%;
   min-height: 40px;
@@ -3155,6 +3161,55 @@ body.is-tactical footer {
 .topo-controls button[aria-checked=true] .switch-thumb {
   background: var(--gold);
   transform: translateX(16px);
+}
+.lowground-legend {
+  display: grid;
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+.lowground-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(103, 212, 255, 0.3) 0%, #60c6ff 24%, #2582eb 56%, #1d4ed8 82%, #1428c3 100%);
+}
+.lowground-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.lowground-keys {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: #cfd4de;
+}
+.lg-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lg-key b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lg-diamond {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #5ce1ff;
+  background: rgba(14, 116, 144, 0.45);
+  transform: rotate(45deg);
+  display: inline-block;
+}
+.lg-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #60b9fa;
+  display: inline-block;
 }
 .reading-hint {
   margin-top: 8px;

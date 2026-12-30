@@ -19,7 +19,8 @@ import {
 } from '../web/profile-stats.js'
 import { locations } from '../web/locations.js'
 import { measure, mortarRange } from '../web/tactical.js'
-import { hasTopo, sampleElev } from '../web/topo.js'
+import { computeLowGround, hasTopo, sampleElev } from '../web/topo.js'
+import { gridCellLabel, gridMeta } from '../web/map.js'
 import { normalizeAttachment, normalizeAttachments, summarizeAttachments } from '../web/attachments.js'
 
 const match = {
@@ -279,6 +280,64 @@ test('bundled topographic elevation and contour assets are valid and align with 
     assert.ok(ctrBuf.readUInt32LE(4) > 500)
   }
   assert.equal(hasTopo('vikendi'), false)
+})
+
+test('gridMeta and gridCellLabel match official PUBG 1km / 100m map coordinates', () => {
+  assert.deepEqual(gridMeta(8160), { count: 8, major: 1020, minor: 102 })
+  assert.equal(gridCellLabel(8160, [0, 0]), 'AI')
+  assert.equal(gridCellLabel(8160, [8159, 8159]), 'HP')
+  assert.equal(gridCellLabel(8160, [4320, 3560]), 'EL')
+  assert.deepEqual(gridMeta(4080), { count: 4, major: 1020, minor: 102 })
+  assert.equal(gridCellLabel(4080, [4079, 4079]), 'DL')
+})
+
+test('computeLowGround detects high-precision micro-pits and hilltop dimples while keeping water and peaks clear', () => {
+  // Synthetic 128x128 land terrain with ocean border, a high hill (85m) containing
+  // a small enclosed hilltop dimple (down to 79m), a flat plateau (40m), and a clean ridge peak (80m).
+  const n = 128
+  const z = new Int16Array(n * n)
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (x < 4 || y < 4 || x >= n - 4 || y >= n - 4) {
+        z[y * n + x] = -10
+        continue
+      }
+      let h = 40
+      const dHill = Math.hypot(x - 42, y - 46)
+      if (dHill < 28) h += Math.cos((dHill / 28) * Math.PI * 0.5) * 45
+      // Small enclosed pit carved right near the top of the hill
+      const dPit = Math.hypot(x - 42, y - 46)
+      if (dPit < 5) h -= (5 - dPit) * 1.4
+      // Clean un-pitted ridge peak on the east side
+      const dPeak = Math.hypot(x - 86, y - 62)
+      if (dPeak < 16) h += Math.cos((dPeak / 16) * Math.PI * 0.5) * 40
+      z[y * n + x] = Math.round(h)
+    }
+  }
+  const res = computeLowGround({ n, z })
+  assert.equal(res.n, n)
+  // Ocean stays transparent
+  assert.equal(res.rgba[3], 0)
+  // Enclosed hilltop dimple is detected and colored deep blue
+  const pitIdx = 46 * n + 42
+  assert.ok(res.depth[pitIdx] > 2, `expected hilltop pit depth > 2, got ${res.depth[pitIdx]}`)
+  assert.ok(res.rgba[pitIdx * 4 + 3] > 0)
+  assert.ok(res.rgba[pitIdx * 4 + 2] > res.rgba[pitIdx * 4])
+  assert.ok(res.pits.some((p) => p.hilltop && Math.hypot(p.x - 42, p.y - 46) <= 2))
+  // Clean peak stays transparent
+  const peakIdx = 62 * n + 86
+  assert.equal(res.rgba[peakIdx * 4 + 3], 0)
+
+  // Real Erangel & Miramar yield clustered hilltop enclosed pits
+  for (const key of ['erangel', 'miramar']) {
+    const buf = gunzipSync(readFileSync(`web/topo/${key}.elev.gz`))
+    const gn = buf.readUInt32LE(4)
+    const gz = new Int16Array(buf.buffer, buf.byteOffset + 8, gn * gn)
+    const out = computeLowGround({ n: gn, z: gz })
+    assert.equal(out.n, 2048)
+    assert.ok(out.hilltopCount >= 20, `${key} expected >= 20 hilltop pits, got ${out.hilltopCount}`)
+    assert.ok(out.pits.every((p) => p.sheltered >= 7 && p.depth >= 1.4))
+  }
 })
 
 test('resource coordinates are in bounds for their own maps', () => {

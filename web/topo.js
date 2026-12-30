@@ -6,6 +6,7 @@ const TOPO_MAPS = new Set(['erangel', 'miramar', 'taego', 'rondo'])
 
 const elevCache = new Map()
 const contourCache = new Map()
+const lowGroundCache = new Map()
 
 export function hasTopo(key) {
   return TOPO_MAPS.has(key)
@@ -121,6 +122,327 @@ export function formatElev(elev) {
   if (!Number.isFinite(elev)) return '—'
   if (elev < -0.5) return `水深 ${Math.round(-elev)}m`
   return `海拔 ${Math.round(elev)}m`
+}
+
+// High-precision (full 2048x2048, ~4m/cell) micro-pit color ramp.
+// Flat terrain, slopes, ridges, and ocean remain transparent.
+const LOWGROUND_STOPS = [
+  [0.0, 103, 212, 255, 0],
+  [0.22, 96, 198, 255, 96],
+  [0.52, 37, 130, 235, 148],
+  [0.8, 29, 78, 216, 188],
+  [1.0, 20, 40, 195, 220],
+]
+
+const DIRS_8 = [
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+]
+
+function sampleColorRamp(s) {
+  for (let i = 1; i < LOWGROUND_STOPS.length; i++) {
+    const a = LOWGROUND_STOPS[i - 1]
+    const b = LOWGROUND_STOPS[i]
+    if (s <= b[0]) {
+      const t = (s - a[0]) / (b[0] - a[0])
+      return [
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+        Math.round(a[3] + (b[3] - a[3]) * t),
+        Math.round(a[4] + (b[4] - a[4]) * t),
+      ]
+    }
+  }
+  const last = LOWGROUND_STOPS[LOWGROUND_STOPS.length - 1]
+  return [last[1], last[2], last[3], last[4]]
+}
+
+function buildLandSAT(z, n) {
+  const stride = n + 1
+  const sum = new Float64Array(stride * stride)
+  const cnt = new Uint32Array(stride * stride)
+  for (let y = 0; y < n; y++) {
+    let rowSum = 0
+    let rowCnt = 0
+    const row = (y + 1) * stride
+    const prev = y * stride
+    const base = y * n
+    for (let x = 0; x < n; x++) {
+      const v = z[base + x]
+      if (v > 0) {
+        rowSum += v
+        rowCnt++
+      }
+      sum[row + x + 1] = sum[prev + x + 1] + rowSum
+      cnt[row + x + 1] = cnt[prev + x + 1] + rowCnt
+    }
+  }
+  return { sum, cnt, stride }
+}
+
+function localMeanSAT(sat, n, x, y, r) {
+  const x0 = Math.max(0, x - r)
+  const x1 = Math.min(n, x + r + 1)
+  const y0 = Math.max(0, y - r)
+  const y1 = Math.min(n, y + r + 1)
+  const s = sat.stride
+  const c = sat.cnt[y1 * s + x1] - sat.cnt[y0 * s + x1] - sat.cnt[y1 * s + x0] + sat.cnt[y0 * s + x0]
+  if (!c) return NaN
+  return (sat.sum[y1 * s + x1] - sat.sum[y0 * s + x1] - sat.sum[y1 * s + x0] + sat.sum[y0 * s + x0]) / c
+}
+
+// Check 8 compass directions within [minR, maxR] cells for rising terrain cover.
+function checkEnclosure(z, n, x, y, minR, maxR) {
+  const v = z[y * n + x]
+  let sheltered = 0
+  let minRise = Infinity
+  for (let d = 0; d < 8; d++) {
+    const [dx, dy] = DIRS_8[d]
+    let best = -Infinity
+    for (let k = minR; k <= maxR; k++) {
+      const nx = x + dx * k
+      const ny = y + dy * k
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) {
+        best = -1
+        break
+      }
+      const nv = z[ny * n + nx]
+      if (nv <= 0) {
+        best = -1
+        break
+      }
+      const diff = nv - v
+      if (diff > best) best = diff
+    }
+    const rise = best > 0 ? best : 0
+    if (rise < minRise) minRise = rise
+    if (rise >= 1.5) sheltered++
+  }
+  return { sheltered, minRise: minRise === Infinity ? 0 : minRise }
+}
+
+// High-precision tactical micro-pit & hilltop dimple detector on the full elevation grid (~4m/cell).
+// Avoids macro valley wash so small cover pockets on ridges, hilltops, and slopes stand out sharply.
+export function computeLowGround(elev) {
+  if (!elev) return null
+  const { n, z } = elev
+  const len = n * n
+  const sat = buildLandSAT(z, n)
+
+  // Tight player/squad radii at ~4m/cell: r=3 (~12m), r=6 (~24m), r=10 (~40m).
+  // rMacro=36 (~144m) checks whether a pit sits on a hilltop/high ridge.
+  const rSmall = 3
+  const rMid = 6
+  const rWide = 10
+  const rMacro = 36
+  const lo = 1.2
+  const hi = 5.0
+  const span = hi - lo
+
+  const depth = new Float32Array(len)
+  const rgba = new Uint8ClampedArray(len * 4)
+  const candidates = []
+
+  for (let y = 0; y < n; y++) {
+    const row = y * n
+    for (let x = 0; x < n; x++) {
+      const idx = row + x
+      const v = z[idx]
+      if (v <= 0) continue
+
+      const d1 = localMeanSAT(sat, n, x, y, rSmall) - v
+      const d2 = localMeanSAT(sat, n, x, y, rMid) - v
+      const d3 = localMeanSAT(sat, n, x, y, rWide) - v
+      const micro = Math.max(0, d1 * 1.1, d2, d3 * 0.85)
+      if (micro < lo) continue
+
+      depth[idx] = micro
+      const t = Math.min(1, (micro - lo) / span)
+      let s = Math.pow(t, 0.78)
+      const o = idx * 4
+
+      // Enclosed pocket check on strong micro-depressions inside the grid margin.
+      if (micro >= 1.4 && x >= 10 && y >= 10 && x < n - 10 && y < n - 10) {
+        const enc = checkEnclosure(z, n, x, y, 2, 10)
+        if (enc.sheltered >= 7 && enc.minRise >= 1.0) {
+          const macro = localMeanSAT(sat, n, x, y, rMacro)
+          const hilltop = v > macro + 2.0
+          // Boost enclosed pits into deep vivid blue/indigo so they pop cleanly even pixel-by-pixel.
+          s = Math.max(s, 0.86)
+          const [r, g, b, a] = sampleColorRamp(s)
+          rgba[o] = r
+          rgba[o + 1] = g
+          rgba[o + 2] = b
+          rgba[o + 3] = Math.min(235, a + 20)
+          candidates.push({
+            x,
+            y,
+            z: v,
+            depth: micro,
+            sheltered: enc.sheltered,
+            minRise: enc.minRise,
+            hilltop,
+            rel: v - macro,
+            score: micro + (hilltop ? 3.0 : 0) + (enc.sheltered === 8 ? 1.8 : 0),
+          })
+          continue
+        }
+      }
+
+      const [r, g, b, a] = sampleColorRamp(s)
+      rgba[o] = r
+      rgba[o + 1] = g
+      rgba[o + 2] = b
+      rgba[o + 3] = a
+    }
+  }
+
+  // Non-max suppression (~72m spacing on 2048 grid) to pick distinct tactical pit markers.
+  candidates.sort((a, b) => b.score - a.score)
+  const minDistSq = Math.max(8, Math.round((18 * n) / 2048)) ** 2
+  const hilltopPits = []
+  const otherPits = []
+  const kept = []
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i]
+    let close = false
+    for (let j = 0; j < kept.length; j++) {
+      const dx = kept[j].x - c.x
+      const dy = kept[j].y - c.y
+      if (dx * dx + dy * dy < minDistSq) {
+        close = true
+        break
+      }
+    }
+    if (close) continue
+    kept.push(c)
+    if (c.hilltop) hilltopPits.push(c)
+    else otherPits.push(c)
+  }
+
+  // Keep all hilltop pits (typically 30–220, capped cleanly at 160) plus top non-hilltop enclosed pits.
+  const pits = [
+    ...hilltopPits.slice(0, 160),
+    ...otherPits.slice(0, 120),
+  ]
+
+  return { n, depth, lo, hi, rgba, pits, hilltopCount: Math.min(hilltopPits.length, 160), otherCount: Math.min(otherPits.length, 120) }
+}
+
+export function getLowGround(key, elev) {
+  if (!elev) return null
+  if (!lowGroundCache.has(key)) {
+    lowGroundCache.set(key, computeLowGround(elev))
+  }
+  return lowGroundCache.get(key)
+}
+
+export function findNearestPit(data, extent, point, maxMeters = 45) {
+  if (!data?.pits?.length || !point) return null
+  const scale = extent / data.n
+  let best = null
+  let bestDistSq = maxMeters * maxMeters
+  for (let i = 0; i < data.pits.length; i++) {
+    const p = data.pits[i]
+    const px = (p.x + 0.5) * scale
+    const py = (p.y + 0.5) * scale
+    const dx = px - point[0]
+    const dy = py - point[1]
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestDistSq) {
+      bestDistSq = d2
+      best = p
+    }
+  }
+  return best
+}
+
+export function drawLowGround(canvas, data, extent, view, visible) {
+  const ctx = canvas.getContext('2d')
+  const { cw, ch, x, y, viewW, viewH } = view
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const targetW = Math.max(1, Math.round(cw * dpr))
+  const targetH = Math.max(1, Math.round(ch * dpr))
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW
+    canvas.height = targetH
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, cw, ch)
+  if (!visible || !data || cw <= 1 || ch <= 1) return
+
+  if (!data._surface) {
+    const surface = document.createElement('canvas')
+    surface.width = data.n
+    surface.height = data.n
+    const sctx = surface.getContext('2d')
+    sctx.putImageData(new ImageData(data.rgba, data.n, data.n), 0, 0)
+    data._surface = surface
+  }
+
+  const unit = data.n / extent
+  const sx = x * unit
+  const sy = y * unit
+  const sw = viewW * unit
+  const sh = viewH * unit
+  ctx.imageSmoothingEnabled = viewW > extent * 0.5
+  ctx.drawImage(data._surface, sx, sy, sw, sh, 0, 0, cw, ch)
+
+  // Draw crisp tactical highlight markers for distinct enclosed micro-pits.
+  if (!data.pits?.length) return
+  const scaleX = cw / viewW
+  const scaleY = ch / viewH
+  const meterScale = extent / data.n
+  const zoomedIn = viewW < extent * 0.65
+
+  // Secondary enclosed pits (lower/mid ground): crisp small azure rings.
+  ctx.lineWidth = zoomedIn ? 1.8 : 1.3
+  for (let i = 0; i < data.pits.length; i++) {
+    const p = data.pits[i]
+    if (p.hilltop) continue
+    const px = ((p.x + 0.5) * meterScale - x) * scaleX
+    const py = ((p.y + 0.5) * meterScale - y) * scaleY
+    if (px < -10 || px > cw + 10 || py < -10 || py > ch + 10) continue
+    const r = zoomedIn ? 4.8 : 3.2
+    ctx.beginPath()
+    ctx.arc(px, py, r, 0, Math.PI * 2)
+    ctx.strokeStyle = 'rgba(8, 12, 20, 0.85)'
+    ctx.lineWidth = zoomedIn ? 3.2 : 2.3
+    ctx.stroke()
+    ctx.strokeStyle = '#60b9fa'
+    ctx.lineWidth = zoomedIn ? 1.5 : 1.15
+    ctx.stroke()
+  }
+
+  // Primary hilltop/ridge micro-pits: bright cyan hollow diamonds with dark halo.
+  for (let i = 0; i < data.pits.length; i++) {
+    const p = data.pits[i]
+    if (!p.hilltop) continue
+    const px = ((p.x + 0.5) * meterScale - x) * scaleX
+    const py = ((p.y + 0.5) * meterScale - y) * scaleY
+    if (px < -12 || px > cw + 12 || py < -12 || py > ch + 12) continue
+    const r = zoomedIn ? 6.8 : 4.8
+    ctx.beginPath()
+    ctx.moveTo(px, py - r)
+    ctx.lineTo(px + r, py)
+    ctx.lineTo(px, py + r)
+    ctx.lineTo(px - r, py)
+    ctx.closePath()
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.45)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(6, 10, 18, 0.92)'
+    ctx.lineWidth = zoomedIn ? 3.8 : 2.8
+    ctx.stroke()
+    ctx.strokeStyle = '#5ce1ff'
+    ctx.lineWidth = zoomedIn ? 1.9 : 1.5
+    ctx.stroke()
+  }
 }
 
 export function drawContours(canvas, data, extent, view, visible) {

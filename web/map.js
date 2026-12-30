@@ -1,5 +1,161 @@
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
+export function gridMeta(extent) {
+  const count = Math.max(1, Math.round(extent / 1020))
+  const major = extent / count
+  const minor = major / 10
+  return { count, major, minor }
+}
+
+// Official PUBG grid coordinate label: columns A–H, rows I–P (1 km major squares).
+export function gridCellLabel(extent, point) {
+  if (!extent || !point) return ''
+  const { count, major } = gridMeta(extent)
+  const col = clamp(Math.floor(point[0] / major), 0, count - 1)
+  const row = clamp(Math.floor(point[1] / major), 0, count - 1)
+  return String.fromCharCode(65 + col) + String.fromCharCode(73 + row)
+}
+
+export function drawGrid(canvas, extent, view, visible) {
+  const ctx = canvas.getContext('2d')
+  const { cw, ch, x, y, viewW, viewH } = view
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const targetW = Math.max(1, Math.round(cw * dpr))
+  const targetH = Math.max(1, Math.round(ch * dpr))
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW
+    canvas.height = targetH
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, cw, ch)
+  if (!visible || !extent || cw <= 1 || ch <= 1) return
+
+  const { count, major, minor } = gridMeta(extent)
+  const sx = cw / viewW
+  const sy = ch / viewH
+  const minorPx = minor * sx
+  const x0 = Math.max(0, x)
+  const y0 = Math.max(0, y)
+  const x1 = Math.min(extent, x + viewW)
+  const y1 = Math.min(extent, y + viewH)
+  if (x1 <= x0 || y1 <= y0) return
+
+  const left = (x0 - x) * sx
+  const top = (y0 - y) * sy
+  const right = (x1 - x) * sx
+  const bottom = (y1 - y) * sy
+
+  // 100m minor sub-grid (10x10 inside each 1km square), shown progressively when zoomed in.
+  if (minorPx >= 6) {
+    const startCol = Math.max(1, Math.ceil(x0 / minor))
+    const endCol = Math.min(count * 10 - 1, Math.floor(x1 / minor))
+    const startRow = Math.max(1, Math.ceil(y0 / minor))
+    const endRow = Math.min(count * 10 - 1, Math.floor(y1 / minor))
+    const drawHalf = minorPx >= 18
+
+    ctx.lineWidth = minorPx >= 14 ? 0.85 : 0.65
+    ctx.strokeStyle = minorPx >= 14 ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.14)'
+    ctx.beginPath()
+    for (let i = startCol; i <= endCol; i++) {
+      if (i % 10 === 0 || (drawHalf && i % 5 === 0)) continue
+      const px = Math.round((i * minor - x) * sx) + 0.5
+      ctx.moveTo(px, top)
+      ctx.lineTo(px, bottom)
+    }
+    for (let j = startRow; j <= endRow; j++) {
+      if (j % 10 === 0 || (drawHalf && j % 5 === 0)) continue
+      const py = Math.round((j * minor - y) * sy) + 0.5
+      ctx.moveTo(left, py)
+      ctx.lineTo(right, py)
+    }
+    ctx.stroke()
+
+    if (drawHalf) {
+      ctx.lineWidth = 0.9
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)'
+      ctx.beginPath()
+      for (let i = startCol; i <= endCol; i++) {
+        if (i % 5 !== 0 || i % 10 === 0) continue
+        const px = Math.round((i * minor - x) * sx) + 0.5
+        ctx.moveTo(px, top)
+        ctx.lineTo(px, bottom)
+      }
+      for (let j = startRow; j <= endRow; j++) {
+        if (j % 5 !== 0 || j % 10 === 0) continue
+        const py = Math.round((j * minor - y) * sy) + 0.5
+        ctx.moveTo(left, py)
+        ctx.lineTo(right, py)
+      }
+      ctx.stroke()
+    }
+  }
+
+  // 1km major grid lines (with faint dark casing for contrast on bright sand).
+  const majStartCol = Math.max(0, Math.ceil(x0 / major))
+  const majEndCol = Math.min(count, Math.floor(x1 / major))
+  const majStartRow = Math.max(0, Math.ceil(y0 / major))
+  const majEndRow = Math.min(count, Math.floor(y1 / major))
+  const traceMajor = () => {
+    ctx.beginPath()
+    for (let i = majStartCol; i <= majEndCol; i++) {
+      const px = Math.round((i * major - x) * sx) + 0.5
+      ctx.moveTo(px, top)
+      ctx.lineTo(px, bottom)
+    }
+    for (let j = majStartRow; j <= majEndRow; j++) {
+      const py = Math.round((j * major - y) * sy) + 0.5
+      ctx.moveTo(left, py)
+      ctx.lineTo(right, py)
+    }
+    ctx.stroke()
+  }
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)'
+  ctx.lineWidth = 2.2
+  traceMajor()
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)'
+  ctx.lineWidth = 1
+  traceMajor()
+
+  // Official edge coordinate labels: A–H along top, I–P along left (pinned inside visible map edge).
+  const colFrom = Math.max(0, Math.floor(x0 / major))
+  const colTo = Math.min(count - 1, Math.floor((x1 - 1) / major))
+  const rowFrom = Math.max(0, Math.floor(y0 / major))
+  const rowTo = Math.min(count - 1, Math.floor((y1 - 1) / major))
+  const topY = Math.max(top, 0) + 13
+  const leftX = Math.max(left, 0) + 13
+
+  ctx.font = '700 11px Barlow, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+
+  const drawLabel = (text, px, py) => {
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.72)'
+    ctx.beginPath()
+    ctx.roundRect(px - 9, py - 9, 18, 18, 3)
+    ctx.fill()
+    ctx.fillStyle = 'rgba(245, 247, 250, 0.92)'
+    ctx.fillText(text, px, py + 0.5)
+  }
+
+  const colCenters = []
+  for (let c = colFrom; c <= colTo; c++) {
+    const cx0 = Math.max(left, (c * major - x) * sx)
+    const cx1 = Math.min(right, ((c + 1) * major - x) * sx)
+    if (cx1 - cx0 < 24) continue
+    const cx = (cx0 + cx1) / 2
+    colCenters.push(cx)
+    drawLabel(String.fromCharCode(65 + c), cx, topY)
+  }
+  for (let r = rowFrom; r <= rowTo; r++) {
+    const ry0 = Math.max(top, (r * major - y) * sy)
+    const ry1 = Math.min(bottom, ((r + 1) * major - y) * sy)
+    if (ry1 - ry0 < 24) continue
+    const ry = (ry0 + ry1) / 2
+    if (Math.abs(ry - topY) < 20 && colCenters.some((cx) => Math.abs(cx - leftX) < 20)) continue
+    drawLabel(String.fromCharCode(73 + r), leftX, ry)
+  }
+}
+
 export const zoomTools = `<div class="route-tools">
       <button data-zoom="in" aria-label="放大地图">+</button>
       <button data-zoom="out" aria-label="缩小地图">−</button>

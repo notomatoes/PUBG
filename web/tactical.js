@@ -1,7 +1,7 @@
 import { battleMap, customMaps } from './stats.js'
 import { locations } from './locations.js'
-import { mapCanvas, mapControls, zoomTools } from './map.js'
-import { drawContours, formatElev, hasTopo, loadContours, loadElev, sampleElev } from './topo.js'
+import { drawGrid, gridCellLabel, mapCanvas, mapControls, zoomTools } from './map.js'
+import { drawContours, drawLowGround, findNearestPit, formatElev, getLowGround, hasTopo, loadContours, loadElev, sampleElev } from './topo.js'
 
 const MORTAR_MIN = 121
 const MORTAR_MAX = 700
@@ -115,6 +115,20 @@ let showContours = (() => {
     return false
   }
 })()
+let showLowGround = (() => {
+  try {
+    return localStorage.getItem('tactical-lowground') === '1'
+  } catch {
+    return false
+  }
+})()
+let showGrid = (() => {
+  try {
+    return localStorage.getItem('tactical-grid') !== '0'
+  } catch {
+    return true
+  }
+})()
 
 export function tactical(root) {
   const maps = customMaps.filter((m) => m.extent)
@@ -132,6 +146,7 @@ export function tactical(root) {
   let measuring = true
   let elevData = null
   let contourData = null
+  let lowGroundData = null
   const creditText = topoSupported
     ? '滚轮缩放 · 拖拽移动 · 地形 pubgtopo · 点位快照 2026.12'
     : keys.length
@@ -150,16 +165,32 @@ export function tactical(root) {
         <div class="panel-block">
           <div class="reading" aria-live="polite"></div>
         </div>
-        ${
-          topoSupported
-            ? `<div class="panel-block topo-controls">
-          <button id="toggle-contours" type="button" role="switch" aria-checked="${showContours}">
+        <div class="panel-block topo-controls">
+          <button id="toggle-grid" type="button" role="switch" aria-checked="${showGrid}">
+            <span class="switch-label">坐标网格 <small>1km / 100m</small></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          ${
+            topoSupported
+              ? `<button id="toggle-contours" type="button" role="switch" aria-checked="${showContours}">
             <span class="switch-label">等高线 <small>10m / 50m</small></span>
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
-        </div>`
-            : ''
-        }
+          <button id="toggle-lowground" type="button" role="switch" aria-checked="${showLowGround}">
+            <span class="switch-label">凹坑标注 <small>4m 精度/山顶</small></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          <div class="lowground-legend" hidden>
+            <div class="lowground-bar" aria-hidden="true"></div>
+            <div class="lowground-scale"><span></span><span>凹坑深度</span><span></span></div>
+            <div class="lowground-keys">
+              <span class="lg-key"><i class="lg-diamond"></i><b class="lg-hill-count">山顶凹坑</b></span>
+              <span class="lg-key"><i class="lg-ring"></i><b class="lg-other-count">封闭凹坑</b></span>
+            </div>
+          </div>`
+              : ''
+          }
+        </div>
         <div class="panel-block panel-layers">
           <div class="layers-head">点位图层</div>
           <div class="layers tags">${keys
@@ -173,7 +204,7 @@ export function tactical(root) {
         <small class="atlas-credit">${creditText}</small>
       </aside>
       <div class="atlas-stage">
-        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>', '<canvas class="contour-layer" aria-hidden="true"></canvas>')}
+        ${mapCanvas(map, '<g class="sites"></g><g class="measurement"></g>', '<canvas class="lowground-layer" aria-hidden="true"></canvas><canvas class="contour-layer" aria-hidden="true"></canvas><canvas class="grid-layer" aria-hidden="true"></canvas>')}
         <div class="atlas-dock">
           <div class="range-controls">
             <button id="measure" aria-pressed="true">迫击炮测距</button>
@@ -190,8 +221,13 @@ export function tactical(root) {
   const sites = find('.sites')
   const toggle = find('#measure')
   const clear = find('#clear-range')
+  const gridBtn = find('#toggle-grid')
+  const gridCanvas = find('.grid-layer')
   const contourBtn = find('#toggle-contours')
   const contourCanvas = find('.contour-layer')
+  const lowGroundBtn = find('#toggle-lowground')
+  const lowGroundCanvas = find('.lowground-layer')
+  const lowGroundLegend = find('.lowground-legend')
   const cursorBox = find('.atlas-cursor')
   const svgEl = find('.route-map svg')
 
@@ -307,7 +343,9 @@ export function tactical(root) {
       drawRange()
     },
     onView(view) {
+      drawLowGround(lowGroundCanvas, lowGroundData, map.extent, view, topoSupported && showLowGround)
       drawContours(contourCanvas, contourData, map.extent, view, topoSupported && showContours)
+      drawGrid(gridCanvas, map.extent, view, showGrid)
     },
   })
 
@@ -315,8 +353,14 @@ export function tactical(root) {
     if (e.pointerType === 'touch') return
     const pt = controls.position(e)
     const elev = sampleElev(elevData, map.extent, pt)
+    const pit = showLowGround && lowGroundData ? findNearestPit(lowGroundData, map.extent, pt) : null
+    const cell = showGrid ? gridCellLabel(map.extent, pt) : ''
     cursorBox.hidden = false
-    cursorBox.textContent = `X ${Math.round(pt[0])}  Y ${Math.round(pt[1])}${elev != null ? ` · ${formatElev(elev)}` : ''}`
+    let text = `${cell ? cell + ' · ' : ''}X ${Math.round(pt[0])}  Y ${Math.round(pt[1])}${elev != null ? ` · ${formatElev(elev)}` : ''}`
+    if (pit) {
+      text += ` · ${pit.hilltop ? '山顶凹坑' : '封闭凹坑'} ${pit.depth.toFixed(1)}m (${pit.sheltered}/8遮挡)`
+    }
+    cursorBox.textContent = text
   })
   svgEl.addEventListener('pointerleave', () => {
     cursorBox.hidden = true
@@ -351,6 +395,14 @@ export function tactical(root) {
       drawContours(contourCanvas, contourData, map.extent, controls.getView(), showContours)
     })
   }
+  gridBtn.onclick = () => {
+    showGrid = !showGrid
+    try {
+      localStorage.setItem('tactical-grid', showGrid ? '1' : '0')
+    } catch {}
+    gridBtn.setAttribute('aria-checked', showGrid)
+    drawGrid(gridCanvas, map.extent, controls.getView(), showGrid)
+  }
   if (contourBtn) {
     contourBtn.onclick = () => {
       showContours = !showContours
@@ -359,6 +411,62 @@ export function tactical(root) {
       } catch {}
       contourBtn.setAttribute('aria-checked', showContours)
       ensureContours()
+    }
+  }
+  function updateLowGroundLegend() {
+    if (!lowGroundLegend) return
+    lowGroundLegend.hidden = !showLowGround
+    if (!showLowGround) return
+    const spans = lowGroundLegend.querySelectorAll('.lowground-scale span')
+    const hillEl = lowGroundLegend.querySelector('.lg-hill-count')
+    const otherEl = lowGroundLegend.querySelector('.lg-other-count')
+    if (lowGroundData) {
+      spans[0].textContent = `浅凹 ${lowGroundData.lo.toFixed(1)}m`
+      spans[2].textContent = `深坑 ≥${lowGroundData.hi}m`
+      hillEl.textContent = `山顶凹坑 ${lowGroundData.hilltopCount}`
+      otherEl.textContent = `封闭凹坑 ${lowGroundData.otherCount}`
+    } else {
+      spans[0].textContent = '浅凹'
+      spans[2].textContent = '计算中…'
+      hillEl.textContent = '山顶凹坑'
+      otherEl.textContent = '封闭凹坑'
+    }
+  }
+  function computeAndDrawLowGround() {
+    if (!lowGroundCanvas.isConnected || !showLowGround || !elevData) return
+    lowGroundData = getLowGround(mapKey, elevData)
+    updateLowGroundLegend()
+    drawLowGround(lowGroundCanvas, lowGroundData, map.extent, controls.getView(), showLowGround)
+  }
+  function ensureLowGround() {
+    updateLowGroundLegend()
+    if (!topoSupported || !showLowGround) {
+      drawLowGround(lowGroundCanvas, lowGroundData, map.extent, controls.getView(), false)
+      return
+    }
+    if (lowGroundData) {
+      drawLowGround(lowGroundCanvas, lowGroundData, map.extent, controls.getView(), true)
+      return
+    }
+    if (elevData) {
+      setTimeout(computeAndDrawLowGround, 0)
+      return
+    }
+    loadElev(mapKey).then((loaded) => {
+      if (!lowGroundCanvas.isConnected) return
+      elevData = loaded
+      drawRange()
+      setTimeout(computeAndDrawLowGround, 0)
+    })
+  }
+  if (lowGroundBtn) {
+    lowGroundBtn.onclick = () => {
+      showLowGround = !showLowGround
+      try {
+        localStorage.setItem('tactical-lowground', showLowGround ? '1' : '0')
+      } catch {}
+      lowGroundBtn.setAttribute('aria-checked', showLowGround)
+      ensureLowGround()
     }
   }
   find('.layers').onclick = (e) => {
@@ -378,7 +486,9 @@ export function tactical(root) {
       if (!contourCanvas.isConnected) return
       elevData = loaded
       drawRange()
+      if (showLowGround) ensureLowGround()
     })
     if (showContours) ensureContours()
+    if (showLowGround) updateLowGroundLegend()
   }
 }
