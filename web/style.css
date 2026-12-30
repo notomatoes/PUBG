@@ -4558,3 +4558,210 @@ body.is-tactical footer {
     display: none;
   }
 }
+
+/* Weapon attachments */
+.att-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #262a34;
+  color: #e3e7ef;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.att-chip.is-sight {
+  background: #332c19;
+  color: #ffd873;
+}
+.att-chip.is-muzzle {
+  background: #1c2c38;
+  color: #8fd0ff;
+}
+.att-chip.is-grip {
+  background: #193126;
+  color: #79e6af;
+}
+.att-chip.is-mag {
+  background: #2a2436;
+  color: #cfb0ff;
+}
+.att-chip.is-stock {
+  background: #32241d;
+  color: #ffb88c;
+}
+.att-chip.is-side {
+  background: #292d38;
+  color: #c8d0de;
+}
+.att-slot {
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.72;
+}
+
+/* Combat expanded & shooting panel loadouts */
+.fight-loadout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+.fight-loadout-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.duel-loadouts {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: #171a20;
+}
+.duel-loadout-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.duel-loadout-actor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 96px;
+  font-size: 12px;
+}
+.duel-loadout-actor b {
+  color: #f0f2f6;
+  font-weight: 600;
+}
+.duel-loadout-actor em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 11px;
+}
+.shot-loadouts {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: #15171c;
+}
+.shot-loadout-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  font-size: 11px;
+}
+.shot-loadout-row b {
+  color: #d7dbe3;
+  font-weight: 600;
+  min-width: 44px;
+}
+
+/* Profile weapon attachment breakdown */
+.pf-pref-atts {
+  margin-top: 2px;
+}
+.pf-gun-cell-wrap {
+  display: grid;
+  gap: 3px;
+}
+.pf-gun-atts {
+  font: 400 11px/1.25 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--muted);
+  padding-left: 62px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.pf-att-section {
+  display: grid;
+  gap: 8px;
+}
+.pf-att-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 8px;
+}
+.pf-att-slot {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #1c1f26;
+  display: grid;
+  gap: 7px;
+}
+.pf-att-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pf-att-slot-head span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.pf-att-slot-head b {
+  font-size: 13px;
+  color: #f3f5f8;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.pf-att-bars {
+  display: grid;
+  gap: 4px;
+}
+.pf-att-bar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.pf-att-bar-label {
+  color: #cfd4de;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-att-bar-track {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: #111318;
+  overflow: hidden;
+}
+.pf-att-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold);
+}
+.pf-att-bar-pct {
+  text-align: right;
+  font-family: var(--display);
+  font-size: 12px;
+  color: #e4e7ee;
+}
+@media (max-width: 700px) {
+  .pf-gun-atts {
+    padding-left: 0;
+    max-width: 180px;
+  }
+  .pf-att-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

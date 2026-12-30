@@ -1,5 +1,6 @@
 import { combatStats, filterEvents } from './stats.js'
 import { weaponBadgeHtml, weaponIcon } from './weapons.js'
+import { attachmentChipsHtml } from './attachments.js'
 import { duelDetails, duelEvents, shootingDetails } from './shooting.js'
 
 const labels = { key: '关键事件', duel: '交火', kill: '淘汰', knock: '击倒', revive: '救援', damage: '伤害' }
@@ -77,6 +78,11 @@ export function combatView(root, match, player, escape, clock) {
   function expand(button) {
     const details = []
     if (selected.duel) details.push(duelDetails(selected, escape, clock))
+    else if (selected.attachments?.length) {
+      details.push(
+        `<div class="fight-loadout"><span class="fight-loadout-label">配件</span>${attachmentChipsHtml(selected.attachments, escape)}</div>`,
+      )
+    }
     if (selected.point) {
       const coords = ([x, y]) => `X ${x}　Y ${y}`
       const path = [selected.origin, selected.point].filter(Boolean).map(coords).join(' → ')

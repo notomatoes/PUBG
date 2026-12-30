@@ -1,4 +1,5 @@
 import { weaponBadgeHtml } from './weapons.js'
+import { attachmentChipsHtml, summarizeAttachments } from './attachments.js'
 
 export function shotTotals(guns) {
   const sum = { shots: 0, hits: 0 }
@@ -41,12 +42,25 @@ export function shootingDetails(friends, players, weapon, primary, escape) {
     const summary = `<span>${shotSummary(total)}</span>`
     if (!entries.length) return `<div class="shot-summary">${name}${summary}</div>`
     const open = friends.length === 1 || friend === primary
+    const loadouts = entries
+      .map(([gunName, gun]) => {
+        const slots = summarizeAttachments(gun.attachments)
+        if (!slots.length) return ''
+        const chips = attachmentChipsHtml(
+          slots.map((s) => s.top.key),
+          escape,
+          { short: true },
+        )
+        return `<div class="shot-loadout-row"><b>${escape(gunName)}</b>${chips}</div>`
+      })
+      .filter(Boolean)
+    const loadoutHtml = loadouts.length ? `<div class="shot-loadouts">${loadouts.join('')}</div>` : ''
     return `<details ${open ? 'open' : ''}>
       <summary class="shot-summary">${name}${summary}</summary>
       <div class="scroll"><table aria-label="${escape(friend.name)} 本局射击明细">
         <thead><tr><th>枪械</th><th>开火</th><th>命中</th><th>命中率</th><th>中头</th><th>补枪</th><th>伤害</th></tr></thead>
         <tbody>${entries.map((entry) => gunRow(entry, escape)).join('')}</tbody>
-      </table></div></details>`
+      </table></div>${loadoutHtml}</details>`
   })
   return `<h3>本局射击${weapon ? ' · ' + escape(weapon) : ''}</h3>${rows.join('')}
     <p>每发命中敌人只计一次，含补枪（击中已倒地敌人）。中头按命中头部的发数统计。</p>`
@@ -79,6 +93,18 @@ export function duelDetails(row, escape, clock) {
     .filter(([, stats]) => stats.other)
     .map(([name, stats]) => `${escape(name)} 有 ${stats.other} 发打中其他玩家。`)
     .join('')
+  const loadouts = [
+    [row.from, duel.from.attachments],
+    [row.to, duel.to.attachments],
+  ]
+    .flatMap(([name, byWeapon]) =>
+      Object.entries(byWeapon || {}).map(([gun, keys]) => {
+        if (!keys?.length) return ''
+        return `<div class="duel-loadout-row"><span class="duel-loadout-actor"><b>${escape(name)}</b><em>${escape(gun)}</em></span>${attachmentChipsHtml(keys, escape, { short: true })}</div>`
+      }),
+    )
+    .filter(Boolean)
+  const loadoutHtml = loadouts.length ? `<div class="duel-loadouts">${loadouts.join('')}</div>` : ''
   const label = duel.knocked ? '击倒前交火' : '本次交火'
   return `<div class="duel-stats">
     <div class="duel-title"><b>${label}</b><span>估算时段 ${time(duel.start)} – ${time(duel.end)}</span></div>
@@ -86,6 +112,7 @@ export function duelDetails(row, escape, clock) {
       <thead><tr><th>玩家 / 枪械</th><th>开火</th><th>命中</th><th>命中率</th><th>中头</th><th>伤害</th></tr></thead>
       <tbody>${side(row.from, duel.from)}${side(row.to, duel.to)}</tbody>
     </table></div>
+    ${loadoutHtml}
     <p>${other}开火含时段内全部枪械射击，命中和伤害只算打中对方的部分。打空的子弹无法确认目标。</p>
   </div>`
 }

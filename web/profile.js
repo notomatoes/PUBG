@@ -1,6 +1,7 @@
 import { battleMap } from './stats.js'
 import { mapCanvas, mapControls, zoomTools } from './map.js'
 import { vehicleIcon, weaponIcon } from './weapons.js'
+import { attachmentChipsHtml } from './attachments.js'
 import {
   activeHours,
   detailedWeaponStats,
@@ -302,6 +303,15 @@ function renderOverview(el, state, ctx) {
             <span>伤害 <b>${topGun.damage}</b></span>
             <span>命中 <b>${topGun.accuracy != null ? fmtPct(topGun.accuracy, 1) : '—'}</b></span>
           </div>
+          ${
+            topGun.topLoadout?.length
+              ? `<div class="pf-pref-atts">${attachmentChipsHtml(
+                  topGun.topLoadout.map((a) => a.key),
+                  escape,
+                  { short: true },
+                )}</div>`
+              : ''
+          }
         </div>
       </div>
       ${stackBar(weapons.categories.map((c) => ({ label: c.label, value: c.damage, color: CAT_COLORS[c.key] || '#888' })))}
@@ -490,6 +500,28 @@ function renderWeapons(el, state, ui, ctx) {
       const isOpen = expandedGun === g.name
       const missed = Math.max(0, g.shots - g.hits)
       const bodyHits = Math.max(0, g.hits - g.headHits - g.downedHits)
+      const attHtml = g.attSlots?.length
+        ? `<div class="pf-att-section">
+            <div class="pf-move-label"><span>常用配件</span><small>按开火发数统计各槽位占比</small></div>
+            <div class="pf-att-grid">${g.attSlots
+              .map(
+                (slot) => `<div class="pf-att-slot">
+                  <div class="pf-att-slot-head"><span>${escape(slot.slotLabel)}</span><b>${escape(slot.top.label)}</b></div>
+                  <div class="pf-att-bars">${slot.items
+                    .slice(0, 3)
+                    .map(
+                      (item) => `<div class="pf-att-bar" title="${escape(item.label)} · ${item.count} 发 (${item.pct}%)">
+                        <span class="pf-att-bar-label">${escape(item.short)}</span>
+                        <span class="pf-att-bar-track"><i style="width:${item.pct}%"></i></span>
+                        <span class="pf-att-bar-pct">${item.pct}%</span>
+                      </div>`,
+                    )
+                    .join('')}</div>
+                </div>`,
+              )
+              .join('')}</div>
+          </div>`
+        : ''
       const detailRow = isOpen
         ? `<tr class="pf-gun-expand"><td colspan="8">
             <div class="pf-gun-detail">
@@ -514,6 +546,7 @@ function renderWeapons(el, state, ui, ctx) {
                   <span>击杀占比 <b>${fmtPct(g.killShare, 1)}</b></span>
                 </div>
               </div>
+              ${attHtml}
               <div class="pf-gun-matches">
                 <small>使用该枪伤害最高的对局（点击打开战局详情）</small>
                 <div class="pf-gun-match-list">${g.matches
@@ -532,13 +565,19 @@ function renderWeapons(el, state, ui, ctx) {
             </div>
           </td></tr>`
         : ''
+      const inlineAtts = g.topLoadout?.length
+        ? `<span class="pf-gun-atts">${escape(g.topLoadout.map((a) => a.short).join(' · '))}</span>`
+        : ''
       return `<tr class="pf-gun-row${isOpen ? ' is-open' : ''}" data-gun="${escape(g.name)}">
         <td class="pf-gun-cell">
-          <span class="pf-gun-title">
-            ${icon ? `<img class="kf-icon kf-list" src="${icon}" alt="" loading="lazy">` : ''}
-            <b>${escape(g.name)}</b>
-            <span class="pf-cat">${escape(g.categoryShort)}</span>
-          </span>
+          <div class="pf-gun-cell-wrap">
+            <span class="pf-gun-title">
+              ${icon ? `<img class="kf-icon kf-list" src="${icon}" alt="" loading="lazy">` : ''}
+              <b>${escape(g.name)}</b>
+              <span class="pf-cat">${escape(g.categoryShort)}</span>
+            </span>
+            ${inlineAtts}
+          </div>
         </td>
         <td>
           <div class="pf-inline-bar"><span>${g.games} 局 · ${fmtPct(g.usageRate, 0)}</span><i style="--w:${(g.usageRate / 100) * 100}%"></i></div>

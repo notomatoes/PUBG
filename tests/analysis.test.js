@@ -20,6 +20,7 @@ import {
 import { locations } from '../web/locations.js'
 import { measure, mortarRange } from '../web/tactical.js'
 import { hasTopo, sampleElev } from '../web/topo.js'
+import { normalizeAttachment, normalizeAttachments, summarizeAttachments } from '../web/attachments.js'
 
 const match = {
   id: 'game',
@@ -456,4 +457,90 @@ test('profile-stats computes detailed weapons, maps, habits, records, teammates,
   assert.ok(tags.some((t) => t.label === '步枪主力'))
   assert.ok(tags.some((t) => t.label === '夜猫玩家'))
   assert.ok(tags.some((t) => t.label === '小队老司机'))
+})
+
+test('attachments normalize variants, track per shot without duplication, and propagate to events and duels', () => {
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Muzzle_Compensator_Large_C'), 'comp')
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Muzzle_Compensator_Medium_C'), 'comp')
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Muzzle_AR_MuzzleBrake_C'), 'brake')
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Lower_TiltedGrip_C'), 'tilted')
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Upper_DualOptic_4x1x_C'), 'dual4x1x')
+  assert.equal(normalizeAttachment('Item_Attach_Weapon_Stock_AR_HeavyStock_C'), 'heavystock')
+  assert.deepEqual(
+    normalizeAttachments([
+      'Item_Attach_Weapon_Stock_AR_HeavyStock_C',
+      'Item_Attach_Weapon_Upper_DotSight_01_C',
+      'Item_Attach_Weapon_Muzzle_AR_MuzzleBrake_C',
+      'Item_Attach_Weapon_Upper_DotSight_01_C',
+    ]),
+    ['dot', 'brake', 'heavystock'],
+  )
+
+  const m4Atts = [
+    'Item_Attach_Weapon_Upper_DotSight_01_C',
+    'Item_Attach_Weapon_Muzzle_AR_MuzzleBrake_C',
+    'Item_Attach_Weapon_Lower_TiltedGrip_C',
+    'Item_Attach_Weapon_Magazine_ExtendedQuickDraw_Large_C',
+    'Item_Attach_Weapon_Stock_AR_HeavyStock_C',
+  ]
+  const akAtts = ['Item_Attach_Weapon_Upper_Holosight_C', 'Item_Attach_Weapon_Muzzle_Compensator_Large_C']
+  const { profiles, timeline } = analyzeReplay([
+    event(1, 'LogPlayerAttack', {
+      attacker: player, attackId: 1,
+      weapon: { subCategory: 'Main', itemId: 'Item_Weapon_HK416_C', attachedItems: m4Atts },
+    }),
+    // Duplicate attack event must not double-count attachments.
+    event(1, 'LogPlayerAttack', {
+      attacker: player, attackId: 1,
+      weapon: { subCategory: 'Main', itemId: 'Item_Weapon_HK416_C', attachedItems: m4Atts },
+    }),
+    impact(1.1, player, target, 1),
+    event(1.2, 'LogPlayerAttack', {
+      attacker: target, attackId: 1,
+      weapon: { subCategory: 'Main', itemId: 'Item_Weapon_AK47_C', attachedItems: akAtts },
+    }),
+    impact(1.3, target, player, 1, 'AK47'),
+    event(1.4, 'LogPlayerMakeGroggy', { ...damage, attacker: player, victim: target, attackId: 1, dBNOId: 0 }),
+    event(25, 'LogPlayerKillV2', { killer: player, victim: target, killerDamageInfo: damage, attackId: -1, dBNOId: 0 }),
+    event(30, 'LogPlayerAttack', {
+      attacker: player, attackId: 2,
+      weapon: {
+        subCategory: 'Main',
+        itemId: 'Item_Weapon_HK416_C',
+        attachedItems: ['Item_Attach_Weapon_Upper_DualOptic_4x1x_C', 'Item_Attach_Weapon_Muzzle_AR_MuzzleBrake_C'],
+      },
+    }),
+  ], match)
+
+  assert.equal(profiles.a.hasAttachments, true)
+  assert.deepEqual({ ...profiles.a.guns.M416.attachments }, {
+    dot: 1, brake: 2, tilted: 1, extq: 1, heavystock: 1, dual4x1x: 1,
+  })
+  const knock = timeline.find((row) => row.kind === 'knock')
+  const kill = timeline.find((row) => row.kind === 'kill')
+  assert.deepEqual(knock.attachments, ['dot', 'brake', 'tilted', 'extq', 'heavystock'])
+  assert.deepEqual(kill.attachments, ['dot', 'brake', 'tilted', 'extq', 'heavystock'])
+  assert.deepEqual(knock.duel.from.attachments, { M416: ['dot', 'brake', 'tilted', 'extq', 'heavystock'] })
+  assert.deepEqual(knock.duel.to.attachments, { AKM: ['holo', 'comp'] })
+
+  const slots = summarizeAttachments({ dot: 3, holo: 1, brake: 4 })
+  assert.equal(slots[0].slot, 'sight')
+  assert.equal(slots[0].top.label, '红点')
+  assert.equal(slots[0].top.pct, 75)
+  assert.equal(slots[1].slot, 'muzzle')
+  assert.equal(slots[1].top.label, '制退器')
+
+  const w = detailedWeaponStats([
+    { match, player: { rank: 1 }, profile: profiles.a },
+    { match, player: { rank: 1 }, profile: { hasShooting: true, hasAttachments: true, guns: { M416: { kills: 0, damage: 0, shots: 2, hits: 0, attachments: { dot: 2, brake: 2 } } } } },
+  ])
+  const m4 = w.guns.find((g) => g.name === 'M416')
+  assert.equal(m4.attSlots[0].slot, 'sight')
+  assert.equal(m4.attSlots[0].top.key, 'dot')
+  assert.equal(m4.attSlots[0].top.pct, 75)
+  assert.equal(m4.topLoadout.length, 5)
+
+  const recent = { ...match, date: new Date().toISOString() }
+  assert.equal(needsShooting(recent, profiles), false)
+  assert.equal(needsShooting(recent, { a: { hasShooting: true, guns: { M416: { kills: 0, damage: 0, shots: 1, hits: 0 } } } }), true)
 })

@@ -1,4 +1,5 @@
 import { dpm, modeName, resolveMap } from './stats.js'
+import { summarizeAttachments } from './attachments.js'
 
 export const GUN_CATEGORIES = {
   ar: { key: 'ar', label: '突击步枪', short: 'AR' },
@@ -70,6 +71,8 @@ export function detailedWeaponStats(items) {
         headHits: 0,
         downedHits: 0,
         shootingGames: 0,
+        attShots: 0,
+        attachments: Object.create(null),
         matches: [],
       }
       entry.games++
@@ -91,6 +94,12 @@ export function detailedWeaponStats(items) {
         if (Number.isInteger(g.downedHits)) {
           entry.downedHits += g.downedHits
           totalDownedHits += g.downedHits
+        }
+      }
+      if (profile.hasAttachments && g.shots > 0) entry.attShots += g.shots
+      if (g.attachments) {
+        for (const [attKey, attCount] of Object.entries(g.attachments)) {
+          entry.attachments[attKey] = (entry.attachments[attKey] || 0) + (attCount || 0)
         }
       }
       if (match) {
@@ -131,20 +140,25 @@ export function detailedWeaponStats(items) {
     }
   }
 
-  const guns = [...map.values()].map((g) => ({
-    ...g,
-    damage: Math.round(g.damage),
-    usageRate: totalGames ? (g.games * 100) / totalGames : 0,
-    avgKills: g.games ? g.kills / g.games : 0,
-    avgDamage: g.games ? g.damage / g.games : 0,
-    damageShare: totalDamage ? (g.damage * 100) / totalDamage : 0,
-    killShare: totalKills ? (g.kills * 100) / totalKills : 0,
-    accuracy: g.shots > 0 ? (g.hits * 100) / g.shots : null,
-    headRate: g.hits > 0 ? (g.headHits * 100) / g.hits : null,
-    downedRate: g.hits > 0 ? (g.downedHits * 100) / g.hits : null,
-    dmgPerHit: g.hits > 0 ? g.damage / g.hits : null,
-    matches: g.matches.sort((a, b) => b.damage - a.damage || b.kills - a.kills),
-  }))
+  const guns = [...map.values()].map((g) => {
+    const attSlots = summarizeAttachments(g.attachments)
+    return {
+      ...g,
+      attSlots,
+      topLoadout: attSlots.map((s) => s.top),
+      damage: Math.round(g.damage),
+      usageRate: totalGames ? (g.games * 100) / totalGames : 0,
+      avgKills: g.games ? g.kills / g.games : 0,
+      avgDamage: g.games ? g.damage / g.games : 0,
+      damageShare: totalDamage ? (g.damage * 100) / totalDamage : 0,
+      killShare: totalKills ? (g.kills * 100) / totalKills : 0,
+      accuracy: g.shots > 0 ? (g.hits * 100) / g.shots : null,
+      headRate: g.hits > 0 ? (g.headHits * 100) / g.hits : null,
+      downedRate: g.hits > 0 ? (g.downedHits * 100) / g.hits : null,
+      dmgPerHit: g.hits > 0 ? g.damage / g.hits : null,
+      matches: g.matches.sort((a, b) => b.damage - a.damage || b.kills - a.kills),
+    }
+  })
 
   const categories = [...cats.values()]
     .map((c) => ({
