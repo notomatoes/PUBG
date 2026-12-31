@@ -21,7 +21,7 @@ import {
 import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
 import { formatETag, getObject, putObject, PreconditionFailedError, signRequest } from '../lib/r2.js'
 import { parseMatch, metaPending, sync, syncMeta } from '../lib/pubg.js'
-import { summarize, countDeaths, extractRoutes } from '../lib/replay.js'
+import { summarize, countDeaths, extractFlightPath, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
 import { vehicleIcon, weaponIcon } from '../web/weapons.js'
 
@@ -190,6 +190,50 @@ test('only standard and ranked battle royale maps support routes', () => {
   }
   assert.equal(routeMap({ ...game, mode: 'tdm' }), null)
   assert.equal(routeMap({ ...game, map: 'Unknown_Main' }), null)
+})
+
+test('extractFlightPath clips the starting aircraft vector to map borders and ignores other vehicles', () => {
+  const game = {
+    type: 'official',
+    mode: 'squad-fpp',
+    map: 'Baltic_Main',
+    date: '2026-12-30T10:00:00Z',
+    players: [{ id: 'a', name: 'A' }],
+  }
+  const planeEvent = (sec, x, y, type = 'LogPlayerPosition', vehicleType = 'TransportAircraft', extra = {}) => ({
+    _T: type,
+    _D: new Date(Date.parse(game.date) + sec * 1000).toISOString(),
+    common: { isGame: 0.1 },
+    character: { accountId: 'a', location: { x: x * 100, y: y * 100 } },
+    vehicle: { vehicleType, vehicleId: vehicleType + '_1' },
+    ...extra,
+  })
+  const events = [
+    { _T: 'LogMatchStart', _D: game.date },
+    // Pre-match lobby event ignored
+    planeEvent(0, 100, 100, 'LogPlayerPosition', 'TransportAircraft', { common: { isGame: 0 } }),
+    // Actual flight path heading west -> east slightly off-map to off-map along y = 4080
+    planeEvent(5, -200, 4080),
+    planeEvent(25, 3200, 4080, 'LogVehicleLeave'),
+    planeEvent(45, 7200, 4080),
+    // Late emergency pickup ignored
+    planeEvent(240, 2000, 2000, 'LogPlayerPosition', 'EmergencyPickup', { common: { isGame: 2 } }),
+  ]
+  assert.deepEqual(extractFlightPath(events, game), {
+    start: [0, 4080],
+    end: [8160, 4080],
+  })
+  // Reversed diagonal preserves direction from earliest -> latest
+  const diag = [
+    { _T: 'LogMatchStart', _D: game.date },
+    planeEvent(5, 6000, 6000),
+    planeEvent(35, 2000, 2000),
+  ]
+  assert.deepEqual(extractFlightPath(diag, game), {
+    start: [8160, 8160],
+    end: [0, 0],
+  })
+  assert.equal(extractFlightPath([{ _T: 'LogMatchStart', _D: game.date }], game), null)
 })
 
 test('routes start at landing, include death locations and split on recall and missing samples', () => {

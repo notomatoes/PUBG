@@ -123,9 +123,9 @@ export default async function handler(req, res) {
         if (!routeMap(match) || !teammates.some((p) => p.member != null)) {
           throw new ApiError(404, '该队伍没有可查看的路线')
         }
-        const tracks = await routes(match)
+        const { routes: tracks, flight } = await routes(match)
         const entries = match.players.filter((p) => String(p.team) === team).map((p) => [p.name, tracks[p.id] ?? []])
-        return res.json({ routes: Object.fromEntries(entries) })
+        return res.json({ routes: Object.fromEntries(entries), flight })
       }
       const events = memberEvents(await replay(match), roster)
       return res.json(params.get('detail') === '1' ? events : events.filter((e) => e.kind !== 'damage'))

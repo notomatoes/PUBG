@@ -57,6 +57,7 @@ const ICON_BY_NAME = {
   mp5k: 'mp5k',
   mp9: 'mp9',
   p90: 'p90',
+  js9: 'js9',
   m249: 'm249',
   dp28: 'dp28',
   mg3: 'mg3',
@@ -94,6 +95,7 @@ const ICON_BY_NAME = {
 
   // Special & Melee
   crossbow: 'crossbow',
+  revo7: 'revo7',
   panzerfaust100m: 'panzerfaust100m',
   panzerfaust: 'panzerfaust100m',
   平底锅: 'pan',

@@ -2219,6 +2219,51 @@ footer.wrap {
 .route-map image {
   opacity: 0.86;
 }
+.flight-path {
+  pointer-events: none;
+}
+.flight-outline,
+.flight-line {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  stroke-linecap: round;
+}
+.flight-outline {
+  stroke: rgba(10, 12, 16, 0.72);
+  stroke-width: 4;
+  stroke-dasharray: 8 6;
+}
+.flight-line {
+  stroke: rgba(255, 255, 255, 0.88);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+.flight-plane,
+.flight-end {
+  cursor: default;
+  pointer-events: none;
+}
+.flight-end circle {
+  fill: #101216;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+.flight-arrow {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plane-outline {
+  fill: #101216;
+  stroke: #101216;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.plane-fill {
+  fill: #ffffff;
+}
 .route-lines polyline,
 .route-lines circle {
   vector-effect: non-scaling-stroke;
