@@ -2173,6 +2173,71 @@ footer.wrap {
   }
 }
 
+.avatar.is-all {
+  display: grid;
+  place-items: center;
+  background: #2b2415;
+  color: var(--gold);
+  border: 1px solid #59461d;
+}
+.avatar.is-all svg {
+  width: 54%;
+  height: 54%;
+}
+.avatar.is-all.is-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.board-switch-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-reset {
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 0;
+  background: #262a34;
+  color: #cfd5e2;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.board-reset:hover {
+  background: #323744;
+  color: #fff;
+}
+.radar-all-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 12px 12px;
+}
+.radar-all-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  border: 0;
+  background: #20242e;
+  color: #e4e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.radar-all-legend button:hover {
+  background: #2b303d;
+}
+.radar-all-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  display: inline-block;
+}
 .routes {
   padding: 14px;
 }

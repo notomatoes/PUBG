@@ -16,6 +16,8 @@ import {
   resolveMap,
   routeMap,
   splitGroups,
+  squadRows,
+  squadStats,
   stats,
 } from '../web/stats.js'
 import { parseSteamInput, summarizePlayer, memberPresence, fetchSteamStatuses } from '../lib/steam.js'
@@ -284,6 +286,47 @@ test('single days and custom ranges use inclusive Beijing dates across year boun
   )
   assert.deepEqual(filterMatches(rows, { period: 'custom', start: '', end: '2026-12-23' }, nextYear), [match])
   assert.deepEqual(filterMatches(rows, { period: 'day', start: '2026-12-25' }, nextYear), [])
+})
+
+test('squadRows and squadStats aggregate unique matches across all tracked members', () => {
+  const games = [
+    {
+      id: 'm1',
+      mode: 'squad-fpp',
+      type: 'official',
+      players: [
+        { member: 0, name: 'A', rank: 1, kills: 4, damage: 420, assists: 2, head: 1, time: 1800, death: 'alive' },
+        { member: 1, name: 'B', rank: 1, kills: 6, damage: 680, assists: 1, head: 2, time: 1800, death: 'alive' },
+      ],
+    },
+    {
+      id: 'm2',
+      mode: 'squad-fpp',
+      type: 'official',
+      players: [
+        { member: 0, name: 'A', rank: 8, kills: 1, damage: 150, assists: 0, head: 0, time: 600, death: 'byplayer' },
+      ],
+    },
+    {
+      id: 'm3',
+      mode: 'squad-fpp',
+      type: 'official',
+      players: [{ member: null, name: 'Guest', rank: 2, kills: 3, damage: 300, assists: 0, head: 0, time: 900 }],
+    },
+  ]
+  const rows = squadRows(games)
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0].members.map((p) => p.name), ['B', 'A'])
+  assert.equal(rows[0].player.kills, 10)
+  assert.equal(rows[0].player.damage, 1100)
+  const sum = squadStats(games)
+  assert.equal(sum.count, 2)
+  assert.equal(sum.wins, 1)
+  assert.equal(sum.win, 50)
+  assert.equal(sum.kills, 11)
+  assert.equal(sum.deaths, 1)
+  assert.equal(sum.kd, 11)
+  assert.equal(sum.damage, 625)
 })
 
 test('all friends, individual perspectives, shared rescues and legacy kills', () => {

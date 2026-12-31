@@ -23,11 +23,7 @@ function average(rows) {
 
 export function mountRadar(root, board, names, member, escape) {
   const active = board.filter((row) => row.count)
-  const mine = board[member]
-  const candidates = active.filter((row) => row !== mine)
-  for (const name of chosen) {
-    if (!names.includes(name) || name === names[member]) chosen.delete(name)
-  }
+  if (!active.length) return
   const maxima = axes.map(([key]) => Math.max(0.001, ...active.map((row) => row[key])))
   const points = (r, row) => axes.map(([key], i) => point(i, row ? (r * row[key]) / maxima[i] : r))
   const grid = [20, 40, 60, 80, 100].map((r) => `<polygon points="${points(r).join(' ')}"/>`).join('')
@@ -37,6 +33,37 @@ export function mountRadar(root, board, names, member, escape) {
       return `<path d="M170 143L${point(i, 100)}"/><text x="${x}" y="${y + 5}">${name}</text>`
     })
     .join('')
+  function polygon(row, color, dashed) {
+    return `<polygon class="other" style="--tone:${color}" stroke-dasharray="${dashed ? '5 4' : 'none'}"
+      points="${points(100, row).join(' ')}"/>`
+  }
+
+  // All-members overview: overlay every active player on the same radar.
+  if (member < 0) {
+    const palette = ['#ffcb38', '#74c9ff', '#77e1ae', '#ff8d9b', '#ba9aff', '#6be6ed', '#ffa376']
+    const colorOf = (k) => palette[k] ?? `hsl(${(k * 137.5) % 360} 82% 72%)`
+    const shapes = active.map((row, k) => polygon(row, colorOf(k), false)).join('')
+    const chips = active
+      .map(
+        (row, k) =>
+          `<button type="button" data-member="${row.member}" style="--tone:${colorOf(k)}" title="切换到 ${escape(names[row.member])} 视角"><i></i>${escape(names[row.member])}</button>`,
+      )
+      .join('')
+    root.insertAdjacentHTML(
+      'beforeend',
+      `<svg class="plot" viewBox="0 0 340 292" role="img" aria-label="全员六项能力对比">
+      ${grid}${labels}<g class="comparisons">${shapes}</g></svg>
+      <div class="radar-all-legend">${chips}</div>`,
+    )
+    root.onclick = null
+    return
+  }
+
+  const mine = board[member]
+  const candidates = active.filter((row) => row !== mine)
+  for (const name of chosen) {
+    if (!names.includes(name) || name === names[member]) chosen.delete(name)
+  }
   const dots = points(100, mine)
     .map(
       ([x, y], i) =>
@@ -52,10 +79,6 @@ export function mountRadar(root, board, names, member, escape) {
   )
   const legend = root.querySelector('.legend')
   const lines = root.querySelector('.comparisons')
-  function polygon(row, color, dashed) {
-    return `<polygon class="other" style="--tone:${color}" stroke-dasharray="${dashed ? '5 4' : 'none'}"
-      points="${points(100, row).join(' ')}"/>`
-  }
   if (!candidates.length) return
   legend.insertAdjacentHTML(
     'beforeend',

@@ -6,6 +6,8 @@ import {
   dpm,
   stats,
   playerRows,
+  squadRows,
+  squadStats,
   latestChicken,
   localDate,
   dateRange,
@@ -114,7 +116,8 @@ let data, board, selected, timer, vehicleCache
 let lastCheck = 0
 let syncing = false
 const AUTO_SYNC_MS = 10 * 60 * 1000
-let member = 0,
+const ALL_MEMBERS = -1
+let member = ALL_MEMBERS,
   sort = 'damage',
   carSort = 'drive',
   boardMode = 'stats',
@@ -165,7 +168,8 @@ async function request(body, token = '', query = '') {
 
 function restoreFilters() {
   const params = new URLSearchParams(location.search)
-  member = Math.max(0, data.members.indexOf(params.get('player')))
+  const idx = data.members.indexOf(params.get('player'))
+  member = idx >= 0 ? idx : ALL_MEMBERS
   filter = Object.hasOwn(historyModes, params.get('mode')) ? params.get('mode') : ''
   $('map').value = params.get('map') || ''
   const key = params.get('period')
@@ -201,7 +205,7 @@ function renderDates(now) {
 function updateLink() {
   const url = new URL(location.href)
   const params = new URLSearchParams()
-  if (member) params.set('player', data.members[member])
+  if (member >= 0) params.set('player', data.members[member])
   if (filter) params.set('mode', filter)
   if ($('map').value) params.set('map', $('map').value)
   if (period !== 'all') params.set('period', period)
@@ -225,7 +229,7 @@ function load(next) {
       .join('')
   $('map').value = map
   if (first) restoreFilters()
-  if (member >= data.members.length) member = 0
+  if (member >= data.members.length) member = ALL_MEMBERS
   $('season').textContent = data.season ? 'SEASON ' + data.season.split('-').pop() : 'PUBG'
   $('updated').textContent = data.updated ? '更新于 ' + timestamp(data.updated) + ' · 北京时间' : ''
   $('status').textContent = data.pending ? '还有 ' + data.pending + ' 场待同步，请稍后再次同步。' : ''
@@ -311,11 +315,15 @@ async function ensureVehicles() {
 
 function ranking(matches) {
   const switchBar =
+    '<div class="board-switch-wrap">' +
+    (member >= 0
+      ? '<button type="button" class="board-reset" data-member="-1">看全部</button>'
+      : '') +
     '<div class="board-switch"><button type="button" data-board="stats" aria-pressed="' +
     (boardMode === 'stats') +
     '">战绩榜</button><button type="button" data-board="vehicles" aria-pressed="' +
     (boardMode === 'vehicles') +
-    '">开车榜</button></div>'
+    '">开车榜</button></div></div>'
   if (boardMode === 'vehicles') {
     if (!vehicleCache) {
       return (
@@ -469,12 +477,15 @@ function history(rows) {
     : ''
   const items = filtered
     .slice(0, limit)
-    .map(({ match: m, player: p }) => {
+    .map(({ match: m, player: p, members }) => {
       const tdm = m.mode === 'tdm'
       const rank = tdm ? (p.rank === 1 ? '胜利' : '失利') : '#' + p.rank
       const info = resolveMap(m.map)
       const thumb = info.image
         ? '<img class="match-thumb" src="' + escape(info.image) + '" alt="" loading="lazy" />'
+        : ''
+      const squadMeta = members?.length
+        ? ' · ' + members.map((x) => escape(x.name)).join('、')
         : ''
       return (
         '<button class="match ' +
@@ -489,11 +500,12 @@ function history(rows) {
         escape(info.name) +
         '</b><small>' +
         label(m) +
+        squadMeta +
         '</small></span></span>' +
         metrics([
           ['击杀', p.kills],
           ['伤害', p.damage],
-          ['分均', number(dpm(p.damage, p.time), 0)],
+          ['分均', number(dpm(p.damage, members ? p.totalTime : p.time), 0)],
           [tdm ? '死亡' : '助攻', tdm ? (p.deaths ?? '—') : p.assists],
           ['爆头', p.head],
           ['时长', clock(p.time)],
@@ -683,29 +695,38 @@ function render() {
     },
     now,
   )
-  $('name').textContent = data.members[member] || '添加好友'
-  $('face').className = 'avatar a' + (member % 4) + ' tone' + member
-  applyHeroPresence(member)
-  applyHeroMeta(member)
+  const viewMember = tab === 'profile' && member < 0 ? 0 : member
+  const allView = viewMember === ALL_MEMBERS
+  $('name').textContent = allView ? '全部成员' : data.members[viewMember] || '添加好友'
+  $('face').className = allView ? 'avatar is-all' : 'avatar a' + (viewMember % 4) + ' tone' + viewMember
+  $('face').innerHTML = allView ? icon('people') : ''
+  if (allView) {
+    $('presence-badge').hidden = true
+    $('level-badge').hidden = true
+    $('clan-badge').hidden = true
+  } else {
+    applyHeroPresence(viewMember)
+    applyHeroMeta(viewMember)
+  }
   if (!data.members.length) {
     $('content').innerHTML = '<button id="first">添加第一位玩家</button>'
     return
   }
   $('scope').textContent = historyModes[scope]
   if (!scope) {
-    const rows = playerRows(matches, member)
+    const rows = allView ? squadRows(matches) : playerRows(matches, viewMember)
     $('metrics').innerHTML = metrics([['对局数', rows.length]])
     $('content').innerHTML = history(rows)
     return
   }
   board = data.members.map((_, i) => stats(matches, i))
-  selected = board[member]
+  selected = allView ? squadStats(matches) : board[viewMember]
   $('metrics').innerHTML = metrics([
     ['对局数', selected.count],
     ['胜场', selected.wins],
     ['胜率', value(selected, 'win')],
-    ['K/D', value(selected, 'kd')],
-    ['场均伤害', value(selected, 'damage')],
+    [allView ? '小队K/D' : 'K/D', value(selected, 'kd')],
+    [allView ? '场均总伤' : '场均伤害', value(selected, 'damage')],
     ['分均伤害', value(selected, 'dpm')],
     ['总击杀', selected.kills],
   ])
@@ -713,7 +734,7 @@ function render() {
     $('content').innerHTML = '<div id="player-profile"></div>'
     showProfile($('player-profile'), {
       matches,
-      member,
+      member: viewMember,
       members: data.members,
       board,
       request,
@@ -741,7 +762,7 @@ function render() {
   $('content').innerHTML = highlight + upper + history(selected.rows)
   const chart = document.querySelector('.radar')
   if (chart && selected.count) {
-    mountRadar(chart, board, data.members, member, escape)
+    mountRadar(chart, board, data.members, viewMember, escape)
   }
 }
 
@@ -791,7 +812,16 @@ function roster(edit) {
     : ''
   const form =
     '<form id="add"><input id="admin" type="password" autocomplete="off" placeholder="管理口令" aria-label="管理口令" required><div><input id="nick" placeholder="Steam 游戏昵称" maxlength="24" required><button class="primary">添加好友</button></div><p id="error" role="alert"></p></form>'
-  modal(edit ? '管理好友' : '选择玩家', members + (edit ? steamHint + form : ''))
+  const allRow = !edit
+    ? '<div class="member"><button class="player" data-member="-1"><span class="avatar is-all is-sm">' +
+      icon('people') +
+      '</span><span class="player-meta"><b>全部成员</b><small>查看小队整体数据 · ' +
+      data.members.length +
+      ' 人</small></span></button><div class="member-actions">' +
+      (member === ALL_MEMBERS ? '<span class="accent">当前</span>' : '') +
+      '</div></div>'
+    : ''
+  modal(edit ? '管理好友' : '选择玩家', allRow + members + (edit ? steamHint + form : ''))
   if (edit)
     $('add').onsubmit = (e) => {
       e.preventDefault()
@@ -803,13 +833,13 @@ async function change(action, name, extra = {}) {
   if (!$('admin').reportValidity()) return
   if (action === 'remove' && !confirm('确认从好友榜移除 ' + name + '？')) return
   $('error').textContent = '正在更新小队…'
-  const current = data.members[member]
+  const current = member >= 0 ? data.members[member] : null
   $('inside')
     .querySelectorAll('button:not(#close)')
     .forEach((b) => (b.disabled = true))
   try {
     const next = await request({ action, name, ...extra }, $('admin').value.trim())
-    member = Math.max(0, next.members.indexOf(current))
+    member = current ? Math.max(ALL_MEMBERS, next.members.indexOf(current)) : ALL_MEMBERS
     load(next)
     $('modal').close()
     toast(action === 'steam' ? 'Steam 绑定已更新' : '好友名单已更新')
@@ -1022,7 +1052,11 @@ document.addEventListener('click', (e) => {
   if (d.remove !== undefined) return change('remove', data.members[Number(d.remove)])
   if (d.match) return openDetail(d.match)
   if (d.member !== undefined) {
-    member = Number(d.member)
+    const picked = Number(d.member)
+    // Clicking the already-selected row in the board toggles back to all members.
+    member = !item.closest('#modal') && !item.classList.contains('board-reset') && picked >= 0 && picked === member
+      ? ALL_MEMBERS
+      : picked
     $('modal').close()
     limit = 10
   } else if (d.period) {
@@ -1073,7 +1107,7 @@ async function refreshPresence() {
       data.presence = result.presence
       if (tab === 'team') teamView.update(data)
       else if (tab !== 'profile' && !document.querySelector('.radar-select[open]')) render()
-      else applyHeroPresence(member)
+      else if (member >= 0) applyHeroPresence(member)
     }
   } catch {
     // Presence refresh is best-effort.

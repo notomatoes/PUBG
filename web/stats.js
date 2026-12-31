@@ -191,6 +191,61 @@ export function playerRows(matches, member) {
   return rows
 }
 
+// One row per match involving any tracked squad member, aggregated across those members.
+export function squadRows(matches) {
+  const rows = []
+  for (const match of matches) {
+    const members = match.players
+      .filter((p) => p.member != null)
+      .sort((a, b) => (b.kills || 0) - (a.kills || 0) || (b.damage || 0) - (a.damage || 0))
+    if (!members.length) continue
+    const rank = Math.min(...members.map((p) => p.rank))
+    const kills = members.reduce((s, p) => s + (p.kills || 0), 0)
+    const damage = members.reduce((s, p) => s + (p.damage || 0), 0)
+    const assists = members.reduce((s, p) => s + (p.assists || 0), 0)
+    const head = members.reduce((s, p) => s + (p.head || 0), 0)
+    const time = Math.max(...members.map((p) => p.time || 0))
+    const totalTime = members.reduce((s, p) => s + (p.time || 0), 0)
+    const deathsKnown = match.mode !== 'tdm' || members.every((p) => p.deaths != null)
+    const deaths = deathsKnown
+      ? members.reduce((s, p) => s + (match.mode === 'tdm' ? p.deaths : Number(p.death !== 'alive')), 0)
+      : NaN
+    rows.push({
+      match,
+      player: { rank, kills, damage, assists, head, time, totalTime, deaths },
+      members,
+    })
+  }
+  return rows
+}
+
+export function squadStats(matches) {
+  const rows = squadRows(matches)
+  const count = rows.length
+  const divisor = count || 1
+  const wins = rows.filter((r) => r.player.rank === 1).length
+  const kills = rows.reduce((s, r) => s + r.player.kills, 0)
+  const deaths = rows.reduce((s, r) => s + r.player.deaths, 0)
+  const damage = rows.reduce((s, r) => s + r.player.damage, 0)
+  const totalTime = rows.reduce((s, r) => s + r.player.totalTime, 0)
+  return {
+    rows,
+    member: -1,
+    count,
+    wins,
+    kills,
+    deaths,
+    kd: deaths === 0 ? kills : kills / deaths,
+    win: (wins / divisor) * 100,
+    damage: damage / divisor,
+    dpm: dpm(damage, totalTime),
+    avg: kills / divisor,
+    assists: rows.reduce((s, r) => s + r.player.assists, 0) / divisor,
+    head: (rows.reduce((s, r) => s + r.player.head, 0) / (kills || 1)) * 100,
+    time: rows.reduce((s, r) => s + r.player.time, 0) / divisor,
+  }
+}
+
 export function latestChicken(matches, now = Date.now()) {
   let latest = null
   for (const match of matches) {
