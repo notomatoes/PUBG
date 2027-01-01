@@ -205,9 +205,15 @@ function isDirectionalIcon(icon) {
   return !name.startsWith('kf-') && !NON_DIRECTIONAL_ICONS.has(name)
 }
 
+export function weaponLabel(name) {
+  if (!name) return ''
+  const raw = String(name).trim()
+  return /mortar/i.test(raw) ? '迫击炮' : raw
+}
+
 export function weaponBadgeHtml(name, { head = false, escape, showName = true, flip = false } = {}) {
   const icon = weaponIcon(name)
-  const label = name ? escape(name) : ''
+  const label = name ? escape(weaponLabel(name)) : ''
   const cls = flip && icon && isDirectionalIcon(icon) ? 'kf-icon kf-flip' : 'kf-icon'
   const hs = head
     ? '<img class="kf-icon kf-head" src="/icons/kf-headshot.webp" alt="爆头" title="爆头" loading="lazy">'

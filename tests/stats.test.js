@@ -25,7 +25,7 @@ import { formatETag, getObject, putObject, PreconditionFailedError, signRequest 
 import { parseMatch, metaPending, sync, syncMeta } from '../lib/pubg.js'
 import { summarize, countDeaths, extractFlightPath, extractRoutes } from '../lib/replay.js'
 import { matchRoster, memberEvents, memberMeta } from '../lib/members.js'
-import { vehicleIcon, weaponBadgeHtml, weaponIcon } from '../web/weapons.js'
+import { vehicleIcon, weaponBadgeHtml, weaponIcon, weaponLabel } from '../web/weapons.js'
 
 const now = Date.parse('2026-12-24T02:00:00Z')
 const match = {
@@ -865,6 +865,11 @@ test('weaponIcon resolves official PUBG killfeed silhouettes across weapons, thr
   assert.equal(weaponIcon('Mortar'), '/icons/mortar.webp')
   assert.equal(weaponIcon('Mortar_Projectile'), '/icons/mortar.webp')
   assert.equal(weaponIcon('迫击炮'), '/icons/mortar.webp')
+  assert.equal(weaponLabel('Mortar'), '迫击炮')
+  assert.equal(weaponLabel('Mortar_Projectile'), '迫击炮')
+  assert.equal(weaponLabel('AKM'), 'AKM')
+  const esc = (s) => s
+  assert.match(weaponBadgeHtml('Mortar', { escape: esc, flip: true }), /<em>迫击炮<\/em>/)
   assert.equal(weaponIcon('蓝圈'), '/icons/kf-bluezone.webp')
   assert.equal(weaponIcon('轰炸区'), '/icons/kf-redzone.webp')
   assert.equal(weaponIcon('BP_PickupTruck_A_01_C'), '/icons/kf-vehicle.webp')
@@ -875,7 +880,6 @@ test('weaponIcon resolves official PUBG killfeed silhouettes across weapons, thr
   assert.equal(vehicleIcon('摩托车'), '/icons/veh-motorbike.webp')
   assert.equal(vehicleIcon('冲锋艇'), '/icons/veh-boat.webp')
   assert.equal(vehicleIcon('滑翔机'), '/icons/veh-glider.webp')
-  const esc = (s) => s
   assert.match(weaponBadgeHtml('AKM', { escape: esc, flip: true }), /class="kf-icon kf-flip"/)
   assert.match(weaponBadgeHtml('Mortar', { escape: esc, flip: true }), /class="kf-icon kf-flip"/)
   assert.doesNotMatch(weaponBadgeHtml('AKM', { escape: esc }), /kf-flip/)

@@ -1,5 +1,5 @@
 import { combatStats, filterEvents } from './stats.js'
-import { weaponBadgeHtml, weaponIcon } from './weapons.js'
+import { weaponBadgeHtml, weaponIcon, weaponLabel } from './weapons.js'
 import { attachmentChipsHtml } from './attachments.js'
 import { duelDetails, duelEvents, shootingDetails } from './shooting.js'
 
@@ -177,7 +177,7 @@ export function combatView(root, match, player, escape, clock) {
       .map((w) => {
         const icon = weaponIcon(w)
         const img = icon ? `<img class="kf-icon kf-chip" src="${icon}" alt="" loading="lazy">` : ''
-        return `<button type="button" data-weapon="${escape(w)}">${img}<span>${escape(w)}</span></button>`
+        return `<button type="button" data-weapon="${escape(w)}">${img}<span>${escape(weaponLabel(w))}</span></button>`
       })
       .join('')}`
   }
@@ -185,7 +185,7 @@ export function combatView(root, match, player, escape, clock) {
   function updateWeaponFilter() {
     const toggle = find('#toggle-weapon-filter')
     toggle.setAttribute('aria-expanded', showWeapons)
-    toggle.textContent = weapon ? '武器 · ' + weapon : '按武器筛'
+    toggle.textContent = weapon ? '武器 · ' + weaponLabel(weapon) : '按武器筛'
     find('.weapon-chips').hidden = !showWeapons
     for (const button of root.querySelectorAll('[data-weapon]')) {
       button.setAttribute('aria-pressed', weapon === button.dataset.weapon)
