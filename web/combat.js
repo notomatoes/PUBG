@@ -32,7 +32,7 @@ export function combatView(root, match, player, escape, clock) {
         <span class="duel">${actor(row.from)} <b class="fight-verb">对战</b> ${actor(row.to)}</span>
         <span class="fight-detail">${score(from)}　/　${score(to)}</span>`
     }
-    const badge = row.weapon ? weaponBadgeHtml(row.weapon, { head: row.head, escape, showName: true }) : ''
+    const badge = row.weapon ? weaponBadgeHtml(row.weapon, { head: row.head, escape, showName: true, flip: true }) : ''
     const hasIcon = Boolean(row.weapon && weaponIcon(row.weapon))
     const parts = [
       row.damage && row.damage + ' 伤害',

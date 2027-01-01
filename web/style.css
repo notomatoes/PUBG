@@ -2748,6 +2748,9 @@ details[open] > .shot-summary::before { transform: rotate(45deg); }
   vertical-align: middle;
   flex: none;
 }
+.kf-flip {
+  transform: scaleX(-1);
+}
 .kf-head {
   height: 15px;
   width: 15px;

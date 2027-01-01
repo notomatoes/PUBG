@@ -98,6 +98,8 @@ const ICON_BY_NAME = {
   revo7: 'revo7',
   panzerfaust100m: 'panzerfaust100m',
   panzerfaust: 'panzerfaust100m',
+  mortar: 'mortar',
+  迫击炮: 'mortar',
   平底锅: 'pan',
   pan: 'pan',
   大砍刀: 'machete',
@@ -175,6 +177,7 @@ export function weaponIcon(name) {
     return '/icons/kf-vehicle.webp'
   }
   if (/panzer/i.test(lower)) return '/icons/panzerfaust100m.webp'
+  if (/mortar/i.test(lower)) return '/icons/mortar.webp'
   if (/sticky/i.test(lower)) return '/icons/stickygrenade.webp'
   if (/c4/i.test(lower)) return '/icons/c4.webp'
   if (/pan$/i.test(lower)) return '/icons/pan.webp'
@@ -184,9 +187,28 @@ export function weaponIcon(name) {
   return ''
 }
 
-export function weaponBadgeHtml(name, { head = false, escape, showName = true } = {}) {
+const NON_DIRECTIONAL_ICONS = new Set([
+  'grenade',
+  'molotov',
+  'flashbang',
+  'smokebomb',
+  'c4',
+  'stickygrenade',
+  'bluezonegrenade',
+  'decoygrenade',
+  'spiketrap',
+  'pan',
+])
+
+function isDirectionalIcon(icon) {
+  const name = icon.slice('/icons/'.length, -'.webp'.length)
+  return !name.startsWith('kf-') && !NON_DIRECTIONAL_ICONS.has(name)
+}
+
+export function weaponBadgeHtml(name, { head = false, escape, showName = true, flip = false } = {}) {
   const icon = weaponIcon(name)
   const label = name ? escape(name) : ''
+  const cls = flip && icon && isDirectionalIcon(icon) ? 'kf-icon kf-flip' : 'kf-icon'
   const hs = head
     ? '<img class="kf-icon kf-head" src="/icons/kf-headshot.webp" alt="爆头" title="爆头" loading="lazy">'
     : ''
@@ -195,7 +217,9 @@ export function weaponBadgeHtml(name, { head = false, escape, showName = true } 
     '<span class="weapon-badge" title="' +
     label +
     '">' +
-    '<img class="kf-icon" src="' +
+    '<img class="' +
+    cls +
+    '" src="' +
     icon +
     '" alt="' +
     label +
